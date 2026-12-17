@@ -1,5 +1,18 @@
 # Sürüm notları
 
+## Masaüstü 0.5.0 — 17.12.2026 (dal: asama5-paket)
+
+### Aşama 5: paket
+- Windows programı: `ALMS-Ders-Izleme.exe` + `_internal/` (Python gerektirmez), zip olarak dağıtılır.
+  Tarayıcı paketlenmez, bilgisayardaki Edge (yoksa Chrome) kullanılır. Simge ve sürüm bilgisi eklendi.
+- `python packaging/build.py`: simge, sürüm bilgisi, PyInstaller ve zip tek komutta.
+- Tek kopya kilidi: program ikinci kez açılırsa uyarı verip kapanır.
+- `--tani` tanılama: tarayıcı ve şifre kasası kontrolü (paketlenmiş .exe'de Edge açıldı, WinVault erişildi).
+- Konsolsuz pakette log hatası düzeltildi.
+- Materyaller: bir ders açılınca haftalar kapalı gelir; kullanıcının açtıkları liste yenilenince açık kalır.
+- Pakete `KULLANIM.txt` (kurulum ve kullanım) eklendi.
+- 67 birim testi.
+
 ## Yayınlanmadı (dal: asama4-materyal) — masaüstü 0.4.0
 
 ### Aşama 4: materyal indirme

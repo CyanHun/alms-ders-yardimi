@@ -100,16 +100,70 @@ class Backend:
         self.loop.call_soon_threadsafe(self.loop.stop)
 
 
+def diagnose() -> bool:
+    """Tanilama: tarayici (Edge/Chrome) acilabiliyor mu, sifre kasasi calisiyor mu? Sonuc log'a ve ekrana."""
+    from .playwright_player import PlaywrightPlayer
+    storage = SecureStorage()
+    setup_logging(storage.log_dir())
+    lines, ok = [], True
+    try:
+        import keyring
+        lines.append(f"Şifre kasası: {type(keyring.get_keyring()).__name__}")
+    except Exception as e:
+        ok = False
+        lines.append(f"Şifre kasası HATA: {e}")
+
+    async def browser_check():
+        p = PlaywrightPlayer(headless=True)
+        await p.start()
+        page = await (await p.browser.new_context()).new_page()
+        await page.set_content("<p id=x>tamam</p>")
+        txt = await page.inner_text("#x")
+        ch = p.channel
+        await p.shutdown()
+        return ch, txt
+    try:
+        ch, txt = asyncio.run(browser_check())
+        lines.append(f"Tarayıcı: {ch} açıldı ve sayfa çalıştı ({txt})")
+    except Exception as e:
+        ok = False
+        lines.append(f"Tarayıcı HATA: {str(e).splitlines()[0]}")
+    for ln in lines:
+        log.info("TANI " + ln)
+    from .single_instance import message_box
+    message_box(("Her şey hazır.\n\n" if ok else "Sorun bulundu.\n\n") + "\n".join(lines), "ALMS Ders İzleme — Tanılama")
+    return ok
+
+
 def main():
     ap = argparse.ArgumentParser(description="ALMS Ders İzleme")
     ap.add_argument("--demo", action="store_true", help="sahte verilerle çalış")
     ap.add_argument("--tarayici", action="store_true", help="pencere yerine varsayılan tarayıcıda aç")
     ap.add_argument("--port", type=int, default=0, help="yerel sunucu portu (0 = rastgele)")
     ap.add_argument("--sunucu", action="store_true", help="geliştirici: pencere/tarayıcı açma, sadece adresi yaz")
+    ap.add_argument("--tani", action="store_true", help="tanılama: tarayıcı ve şifre kasası kontrolü")
+    ap.add_argument("--sessiz", action="store_true", help=argparse.SUPPRESS)  # tanilamada mesaj kutusu gosterme
     args = ap.parse_args()
+    if args.tani:
+        if args.sessiz:
+            import desktop.single_instance as si
+            si.message_box = lambda *a, **k: None
+        raise SystemExit(0 if diagnose() else 1)
+
+    from .single_instance import already_running, message_box
+    lock_dir = os.path.join(default_folder(), "demo") if args.demo else default_folder()
+    lock = already_running(lock_dir)
+    if lock is None:
+        message_box("ALMS Ders İzleme zaten açık.\n\nGörev çubuğundaki pencereyi kullanın.")
+        return
 
     backend = Backend(args.demo, args.port)
-    url = backend.start()
+    try:
+        url = backend.start()
+    except Exception as e:
+        message_box(f"Uygulama başlatılamadı:\n\n{e}")
+        lock.release()
+        raise
     try:
         webview = None
         if args.sunucu:
@@ -138,6 +192,7 @@ def main():
         pass
     finally:
         backend.stop()
+        lock.release()
 
 
 if __name__ == "__main__":

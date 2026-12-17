@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import secrets
+import sys
 import time
 import traceback
 from logging.handlers import RotatingFileHandler
@@ -32,7 +33,7 @@ from .secure_storage import SecureStorage
 
 log = logging.getLogger("almscore.app")
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.5.0"
 
 
 def setup_logging(log_dir: str) -> None:
@@ -42,12 +43,15 @@ def setup_logging(log_dir: str) -> None:
                              encoding="utf-8")
     fh.setFormatter(fmt)
     fh.setLevel(logging.DEBUG)
-    sh = logging.StreamHandler()
-    sh.setFormatter(fmt)
-    sh.setLevel(logging.INFO)
+    handlers = [fh]
+    if sys.stderr is not None:  # paketlenmis (konsolsuz) uygulamada stderr yok
+        sh = logging.StreamHandler()
+        sh.setFormatter(fmt)
+        sh.setLevel(logging.INFO)
+        handlers.append(sh)
     lg = logging.getLogger("almscore")
     lg.setLevel(logging.DEBUG)
-    lg.handlers = [fh, sh]
+    lg.handlers = handlers
     lg.propagate = False
 
 

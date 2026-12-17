@@ -23,6 +23,11 @@ Sürüm notları: [CHANGELOG.md](CHANGELOG.md)
 | `auth/` | Panelin giriş sayfası ve oturum çerezi (systemd servisi) |
 | `nginx/` | Örnek nginx ayarı (`PANEL_ALAN_ADI`, `SUNUCU_IP` yer tutucularıyla) |
 
+## Masaüstü uygulaması: hazır paket
+GitHub **Releases** sayfasındaki `ALMS-Ders-Izleme-<sürüm>-windows.zip` dosyasını indir, bir klasöre çıkar, `ALMS-Ders-Izleme.exe`'yi çalıştır. Ayrıntılar paketteki `KULLANIM.txt` içinde. Paketi kendin derlemek için: `python packaging/build.py` (PyInstaller ve Pillow gerekir).
+
+Sorun olursa: `ALMS-Ders-Izleme.exe --tani` tarayıcı ve şifre kasasını kontrol eder.
+
 ## Masaüstü uygulaması (Windows, geliştirme sürümü)
 ```powershell
 python -m venv venv

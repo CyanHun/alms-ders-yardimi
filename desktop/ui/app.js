@@ -184,7 +184,7 @@ async function saveSettings(body) {
 }
 
 // ---------------------------------------------------------------- materyaller
-const M = { courses: null, classId: null, items: [], sel: new Set(), loading: false, doneCount: -1, collapsed: new Set() };
+const M = { courses: null, classId: null, items: [], sel: new Set(), loading: false, doneCount: -1, collapsed: new Set(), seen: new Set() };
 const mb = (b) => b >= 1e6 ? (b / 1e6).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
 
 function renderMaterialsSettings() {
@@ -216,6 +216,12 @@ async function loadMaterials(refresh = false) {
     M.items = (await api(`/api/materials?classId=${encodeURIComponent(M.classId)}${refresh ? "&refresh=1" : ""}`)).items;
     const keys = new Set(M.items.map((i) => i.key));
     for (const k of [...M.sel]) if (!keys.has(k)) M.sel.delete(k);
+    // Ilk gorulen gruplar kapali baslar (haftalar; Tum derslerde dersler de). Kullanicinin actiklari acik kalir.
+    for (const i of M.items) {
+      const groups = [gKey(i.courseTitle, i.weekName)];
+      if (M.classId === "ALL") groups.push(gKey(i.courseTitle));
+      for (const g of groups) if (!M.seen.has(g)) { M.seen.add(g); M.collapsed.add(g); }
+    }
     renderMaterialList();
   } catch (e) { $("#m-list").textContent = "Materyaller alınamadı: " + e.message; }
   finally { M.loading = false; }
@@ -372,13 +378,9 @@ document.addEventListener("click", async (ev) => {
     else if (t.dataset.mcourse) {
       const same = M.classId === t.dataset.mcourse;
       M.classId = same ? null : t.dataset.mcourse;  // secili derse tekrar basinca secim kalkar, liste kapanir
-      M.items = []; M.sel.clear(); M.collapsed.clear();
+      M.items = []; M.sel.clear(); M.collapsed.clear(); M.seen.clear();
       markActiveCourse();
-      if (M.classId) {
-        await loadMaterials();
-        // Tum derslerde baslangicta dersler kapali (cok uzun olmasin)
-        if (M.classId === "ALL") { for (const i of M.items) M.collapsed.add(gKey(i.courseTitle)); renderMaterialList(); }
-      }
+      if (M.classId) await loadMaterials();
     }
     else if (t.dataset.toggle) {
       M.collapsed.has(t.dataset.toggle) ? M.collapsed.delete(t.dataset.toggle) : M.collapsed.add(t.dataset.toggle);

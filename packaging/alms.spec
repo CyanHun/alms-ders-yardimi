@@ -1,0 +1,40 @@
+# -*- mode: python ; coding: utf-8 -*-
+# PyInstaller paket tarifi. Derleme: python packaging/build.py
+# Sonuc: <cikti>/ALMS-Ders-Izleme/ALMS-Ders-Izleme.exe (+ _internal/). Python gerektirmez.
+# Tarayici paketlenmez: bilgisayardaki Edge (yoksa Chrome) kullanilir.
+import os
+
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+
+ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
+NAME = "ALMS-Ders-Izleme"
+
+datas = [(os.path.join(ROOT, "desktop", "ui"), os.path.join("desktop", "ui"))]
+datas += collect_data_files("webview")      # pywebview'in arayuz betikleri
+datas += collect_data_files("playwright")   # Playwright surucusu (node + paket); tarayici degil
+
+hidden = []
+hidden += collect_submodules("keyring.backends")   # Windows Kimlik Bilgisi Yoneticisi (WinVault)
+hidden += collect_submodules("webview.platforms")  # WebView2 (edgechromium)
+hidden += ["clr", "pythonnet"]
+
+a = Analysis(
+    [os.path.join(ROOT, "packaging", "launcher.py")],
+    pathex=[ROOT],
+    datas=datas,
+    hiddenimports=hidden,
+    excludes=["tkinter", "matplotlib", "numpy", "PIL", "pytest"],
+    noarchive=False,
+)
+pyz = PYZ(a.pure)
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name=NAME,
+    console=False,
+    icon=os.path.join(ROOT, "packaging", "app.ico"),
+    version=os.path.join(ROOT, "packaging", "version_info.txt"),
+)
+coll = COLLECT(exe, a.binaries, a.datas, name=NAME)
