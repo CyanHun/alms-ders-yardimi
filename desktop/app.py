@@ -218,7 +218,10 @@ def main():
                 res = window.create_file_dialog(getattr(webview, "FOLDER_DIALOG", 20), directory=current or "")
                 return res[0] if res else None
             backend.server.folder_picker = pick_folder
-            backend.server.request_quit = window.destroy  # guncelleme kurulurken uygulama kapanir
+            from .tray import Tray
+            tray = Tray(window, backend.server)
+            window.events.shown += tray.attach
+            backend.server.request_quit = tray.quit_for_update
             webview.start()
         else:
             quit_ev = threading.Event()

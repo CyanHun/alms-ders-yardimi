@@ -49,7 +49,12 @@ def _run_download(tmp_path, body, sha):
         up = Updater("0.5.0", str(tmp_path), lambda: {})
         up._info = {"version": "0.6.0", "url": f"http://127.0.0.1:{port}/k.exe", "sha256": sha,
                     "name": "ALMS-Ders-Izleme-Kurulum-0.6.0.exe"}
-        path = await up.download()
+        if sha == hashlib.sha256(body).hexdigest():
+            first, second = await asyncio.gather(up.download(), up.download())
+            assert first == second
+            path = first
+        else:
+            path = await up.download()
         await runner.cleanup()
         return up, path
     return asyncio.run(main())

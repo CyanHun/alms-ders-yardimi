@@ -78,7 +78,7 @@ class Engine:
         self.last_scan_ts = 0.0
         self.last_sync_ts = 0.0
         self.auto_next = bool(st.get("autoNext", True))
-        self.auto_live = bool(st.get("autoLive", True))
+        self.auto_live = bool(st.get("autoLive", False))
         self.margin_pct = float(st.get("marginPct", 0.0))
         self.joined_live_ids: Set[str] = set()
         self.live_attempts: Dict[str, int] = {}   # activityId -> basarisiz giris denemesi

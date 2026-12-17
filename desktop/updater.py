@@ -139,6 +139,16 @@ class Updater:
         return pick_github_release(releases, self.current, include_prerelease=False)
 
     async def download(self) -> Optional[str]:
+        async with self._lock:
+            info = getattr(self, "_info", None)
+            if info and self.ready_path and getattr(self, "_downloaded", None) == info and os.path.isfile(self.ready_path):
+                return self.ready_path
+            path = await self._download()
+            if path:
+                self._downloaded = info
+            return path
+
+    async def _download(self) -> Optional[str]:
         info = getattr(self, "_info", None)
         if not info:
             return None

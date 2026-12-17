@@ -36,7 +36,7 @@ from .updater import CHECK_EVERY_S, Updater, newer, TAG_RE
 
 log = logging.getLogger("almscore.app")
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
-APP_VERSION = "0.8.2"
+APP_VERSION = "0.8.3"
 # Guncellemeden once acik bolmeler, ALMS'nin sayim blogunu tamamladiginda (kaybolacak sure bu kadar sn'den az) kapatilir
 DRAIN_MAX_UNSAVED_S = 30
 
@@ -85,6 +85,7 @@ class AppServer:
         self.port: Optional[int] = None
         self.runner: Optional[web.AppRunner] = None
         st = storage.load_settings()
+        self.close_to_tray = bool(st.get("closeToTray", False))
         self.show_windows = bool(st.get("showWindows", False))
         self.download_dir = st.get("downloadDir") or default_download_dir()
         self.split_weeks = bool(st.get("splitWeeks", True))
@@ -330,7 +331,7 @@ class AppServer:
         return web.json_response({"ok": True})
 
     def _extra_settings(self) -> Dict[str, Any]:
-        return {"showWindows": self.show_windows, "downloadDir": self.download_dir, "splitWeeks": self.split_weeks,
+        return {"closeToTray": self.close_to_tray, "showWindows": self.show_windows, "downloadDir": self.download_dir, "splitWeeks": self.split_weeks,
                 "includeAssignments": self.include_assignments, "updateMode": self.update_mode, "theme": self.theme,
                 "updateUrl": self.update_url,
                 "folderPresets": {"app": default_download_dir(), "windows": windows_downloads_dir()},
@@ -340,9 +341,9 @@ class AppServer:
         body = await request.json()
         note = None
         restart_needed = False
-        if body.pop("resetDefaults", False):  # tema, indirme klasoru ve bolme sayisi korunur
-            body.update(showWindows=False, splitWeeks=True, includeAssignments=True, updateMode="otomatik",
-                        autoNext=True, autoLive=True, marginPct=0)
+        if body.pop("resetDefaults", False):  # indirme klasoru ve bolme sayisi korunur
+            body.update(closeToTray=False, showWindows=False, splitWeeks=True, includeAssignments=True, updateMode="otomatik",
+                        theme="galaksi", autoNext=True, autoLive=False, marginPct=0)
             note = "Ayarlar varsayılana döndürüldü."
         if "downloadDir" in body:
             d = str(body.pop("downloadDir") or "").strip()
@@ -369,6 +370,8 @@ class AppServer:
             if u and not u.startswith("https://"):
                 raise ValueError("Güncelleme adresi https:// ile başlamalı.")
             self.update_url = u
+        if "closeToTray" in body:
+            self.close_to_tray = body.pop("closeToTray") is True
         if "showWindows" in body:
             self.show_windows = bool(body.pop("showWindows"))
             player = self.engine.player
@@ -381,7 +384,7 @@ class AppServer:
                     await player.shutdown()  # sonraki derste yeni ayarla acilir
         settings = await self.engine.update_settings(body)
         extra = self._extra_settings()
-        keep = {k: extra[k] for k in ("showWindows", "downloadDir", "splitWeeks", "includeAssignments",
+        keep = {k: extra[k] for k in ("closeToTray", "showWindows", "downloadDir", "splitWeeks", "includeAssignments",
                                       "updateMode", "updateUrl", "theme")}
         keep["disabledModules"] = sorted(self.disabled_modules)
         all_settings = {**self.storage.load_settings(), **keep}
@@ -417,6 +420,8 @@ class AppServer:
 
     async def _drain_and_install(self, path: str, max_wait_s: float = 400) -> None:
         """Yeni ders acmayi durdurur; her bolmeyi ALMS blogunu tamamladiginda kapatir; hepsi kapaninca kurar."""
+        if self.draining:
+            return
         self.draining = True
         saved_auto_next = self.engine.auto_next
         self.engine.auto_next = False  # gecici, kaydedilmez

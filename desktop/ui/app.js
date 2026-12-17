@@ -127,7 +127,7 @@ function renderOzet() {
   const st = S.settings;
   $("#auto-summary").innerHTML = [
     [st.autoNext, "7/24 otomatik izleme"], [st.autoLive, "Canlı derse otomatik giriş"],
-    [!st.showWindows, "Pencereler gizli"], [true, `Hedef: ders kriteri${st.marginPct ? " + %" + st.marginPct : ""}`],
+    [st.showWindows, st.showWindows ? "Ders pencereleri görünür" : "Ders pencereleri gizli"], [true, `Hedef: ders kriteri${st.marginPct ? " + %" + st.marginPct : ""}`],
   ].map(([on, t]) => `<li class="${on ? "on" : ""}">${esc(t)}</li>`).join("");
   const by = {};
   for (const l of S.lessons) { (by[l.courseTitle] ||= { t: 0, d: 0 }).t++; if (l.isCompleted) by[l.courseTitle].d++; }
@@ -230,7 +230,10 @@ function renderSettings() {
   $("#s-slots-suggest").textContent = `Önerileni kullan (${sys.suggested})`;
   $("#performance").textContent = `İşlemci %${sys.cpu} · RAM %${sys.ram} · Cyan ${sys.appMb} MB`;
   $("#s-sys").textContent = `Bu bilgisayar: ${sys.cores} çekirdek, ${(sys.totalMb / 1024).toFixed(1)} GB RAM (şu an ${(sys.availableMb / 1024).toFixed(1)} GB boş). Öneri: ${sys.suggested} ders. ${sys.reason}`;
-  for (const [id, key] of [["#s-autonext", "autoNext"], ["#s-autolive", "autoLive"], ["#s-show", "showWindows"]]) $(id).checked = !!st[key];
+  $("#tray-hint").textContent = st.closeToTray
+    ? "Çarpı pencereyi gizler, dersler devam eder. Tepsi simgesine çift tıklayarak aç veya sağ tıklayıp Çık’ı seç."
+    : "Çarpı uygulamayı tamamen kapatır. Sistem tepsisinde çalışmaz.";
+  for (const [id, key] of [["#s-tray", "closeToTray"], ["#s-autonext", "autoNext"], ["#s-autolive", "autoLive"], ["#s-show", "showWindows"]]) $(id).checked = !!st[key];
   if (document.activeElement !== $("#s-margin")) $("#s-margin").value = st.marginPct;
 }
 
@@ -726,7 +729,7 @@ document.addEventListener("click", async (ev) => {
       }
     }
     else if (t.id === "s-reset") {
-      if (await confirmBox("Ayarlar varsayılana dönsün mü? (Tema, indirme klasörü ve aynı anda izlenecek ders sayısı korunur.)", "Varsayılana dön", false))
+      if (await confirmBox("Ayarlar varsayılana dönsün mü? (Tema Galaksi olur. İndirme klasörü ve aynı anda izlenecek ders sayısı korunur.)", "Varsayılana dön", false))
         await saveSettings({ resetDefaults: true });
     }
     else if (t.dataset.accSwitch) await switchAccount(t.dataset.accSwitch);
@@ -788,6 +791,7 @@ $("#s-slots").addEventListener("input", (e) => $("#s-slots-val").textContent = e
 $("#s-slots").addEventListener("change", (e) => saveSettings({ slotCount: +e.target.value }));
 $("#s-autonext").addEventListener("change", (e) => saveSettings({ autoNext: e.target.checked }));
 $("#s-autolive").addEventListener("change", (e) => saveSettings({ autoLive: e.target.checked }));
+$("#s-tray").addEventListener("change", (e) => saveSettings({ closeToTray: e.target.checked }));
 $("#s-show").addEventListener("change", (e) => saveSettings({ showWindows: e.target.checked }));
 $("#s-margin").addEventListener("change", (e) => saveSettings({ marginPct: +e.target.value }));
 $("#log-level").addEventListener("change", loadLogs);
