@@ -22,7 +22,7 @@ import aiohttp
 
 log = logging.getLogger("almscore.update")
 
-GITHUB_REPO = "CyanHun/alms-ders-izleme"
+GITHUB_REPO = "CyanHun/alms-ders-yardimi"
 TAG_RE = re.compile(r"^masaustu-v(\d+(?:\.\d+)*)$")
 SETUP_RE = re.compile(r"Kurulum-(\d+(?:\.\d+)*)\.exe$", re.I)
 CHECK_EVERY_S = 6 * 3600
