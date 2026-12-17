@@ -1,11 +1,11 @@
-"""ALMS Ders Izleme kurulum ve kaldirma islemleri (yonetici izni gerekmez, sadece bu Windows kullanicisi).
+"""Cyan Ders Yardimcisi kurulum ve kaldirma islemleri (yonetici izni gerekmez, sadece bu Windows kullanicisi).
 
 Kurulum (Kurulum-X.Y.Z.exe icinde, payload.zip ile):
   /sessiz      soru sorma (guncelleyici kullanir)
   /guncelle    guncelleme: masaustu kisayolunu yeniden olusturma
   /baslat      kurulumdan sonra uygulamayi ac
   /bekle=PID   once bu surecin (eski uygulama) kapanmasini bekle
-  /hedef=KLAS  kurulum klasoru (varsayilan %LOCALAPPDATA%\\Programs\\ALMS Ders Izleme)
+  /hedef=KLAS  kurulum klasoru (varsayilan %LOCALAPPDATA%\\Programs\\ALMS Ders İzleme)
   /kisayolsuz  kisayol ve 'Yuklu uygulamalar' kaydi olusturma (test)
 
 Kaldirma: uygulama 'ALMS-Ders-Izleme.exe --kaldir' ile uninstall() cagirir.
@@ -17,7 +17,6 @@ import logging
 import os
 import shutil
 import subprocess
-import sys
 import time
 import zipfile
 from typing import Dict, Optional
@@ -67,7 +66,6 @@ def setup_log() -> None:
                         format="%(asctime)s %(levelname)s %(message)s")
 
 
-# ---------------------------------------------------------------------- yardimcilar
 def wait_pid(pid: int, timeout_s: float) -> bool:
     """Surec kapanana kadar bekler (Windows API)."""
     SYNCHRONIZE = 0x00100000
@@ -155,7 +153,6 @@ def installed_version(target: str) -> Optional[str]:
         return None
 
 
-# ---------------------------------------------------------------------- kurulum
 def install(payload: str, version: str, argv) -> int:
     a = parse_args(argv)
     silent = "sessiz" in a
@@ -237,7 +234,6 @@ def install(payload: str, version: str, argv) -> int:
     return 0
 
 
-# ---------------------------------------------------------------------- kaldirma
 def cleanup_command(cmds) -> str:
     """cmd'nin dogru anlayacagi tek satirlik komut: cmd /s /c "a & b & c"."""
     return 'cmd /s /c "' + " & ".join(cmds) + '"'
@@ -262,9 +258,8 @@ def uninstall(app_dir: str, silent: bool = False) -> int:
         pass
     if remove_data:
         try:
-            import keyring
             from desktop.secure_storage import SecureStorage
-            SecureStorage().forget_credentials()
+            SecureStorage().forget_all()
         except Exception as e:
             log.warning(f"Sifre silinemedi: {e}")
     log.info(f"Kaldiriliyor: {app_dir} (ayarlar {'siliniyor' if remove_data else 'korunuyor'})")

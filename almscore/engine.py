@@ -2,7 +2,7 @@
 
 Tarayiciyla ilgili her sey Player arayuzunun arkasindadir:
 - VDS: Xvfb + Chromium + xdotool (panel/server.py)
-- Masaustu: Playwright + Edge/Chrome (ileride)
+- Masaustu: Playwright + Edge/Chrome (desktop/playwright_player.py)
 """
 import abc
 import asyncio
@@ -92,7 +92,6 @@ class Engine:
         self.scanning = False  # ilk tarama suruyor mu (arayuz "yukleniyor" gostersin)
         self.switching = False  # hesap degisiyor: yeni is acilmaz, dongu bekler
 
-    # ------------------------------------------------------------------ yasam dongusu
     async def start(self, run_loop: bool = True, scan_in_background: bool = False) -> None:
         """Motoru baslatir. scan_in_background: ilk ALMS girisi/taramasi beklenmez (masaustu: pencere hemen acilir)."""
         log.info("=" * 60)
@@ -125,7 +124,6 @@ class Engine:
         await self.player.shutdown()  # oynatici kapanmayi bitirsin (masaustu: duraklat + son veri)
         await self.client.close()
 
-    # ------------------------------------------------------------------ ayarlar
     def settings_public(self) -> Dict[str, Any]:
         return {"autoNext": self.auto_next, "autoLive": self.auto_live, "marginPct": self.margin_pct,
                 "slotCount": len(self.slot_ids), "maxSlots": self.player.max_slots}
@@ -211,7 +209,6 @@ class Engine:
         await asyncio.gather(*(self.close_slot(s) for s in self.slot_ids), return_exceptions=True)
         return len(active)
 
-    # ------------------------------------------------------------------ tarama
     async def fetch_courses(self) -> List[Dict[str, str]]:
         """Kayitli dersler; ALMS'den alinamazsa son basarili liste kullanilir."""
         try:
@@ -254,7 +251,6 @@ class Engine:
     def find_lesson(self, activity_id: str) -> Optional[Dict[str, Any]]:
         return next((x for x in self.cached_lessons if x["activityId"] == activity_id), None)
 
-    # ------------------------------------------------------------------ bolmeler
     def open_activity_ids(self) -> Set[str]:
         return {self.slots[s]["lesson"]["activityId"] for s in self.slot_ids
                 if self.slots[s]["active"] and self.slots[s]["lesson"]}
@@ -326,7 +322,6 @@ class Engine:
             }
         return out
 
-    # ------------------------------------------------------------------ yuzde senkronu
     async def sync_progress(self, only_active: bool = False) -> Dict[str, Any]:
         targets: List[Dict[str, Any]] = []
         seen: Set[str] = set()
@@ -372,7 +367,6 @@ class Engine:
         self.last_sync_ts = time.time()
         return {"syncedCount": updated, "timestamp": self.last_sync_ts}
 
-    # ------------------------------------------------------------------ doldurma
     async def fill(self) -> Dict[str, Any]:
         """Bos bolmeleri izleme sirasindaki eksik derslerle doldurur."""
         if not self.cached_lessons:
@@ -403,7 +397,6 @@ class Engine:
         for o in res["opened"]:
             log.info(f"Bolme {o['slot']}: {o['course']} / {o['name']}")
 
-    # ------------------------------------------------------------------ kapatma kurallari
     async def check_slots_to_close(self, now: Optional[float] = None,
                                    t_now: Optional[float] = None) -> List[Tuple[int, str]]:
         """Bitmis/takilmis bolmeleri kapatir. Kapatilanlari (bolme, sebep) olarak dondurur."""
@@ -449,7 +442,6 @@ class Engine:
                 closed.append((s, why))
         return closed
 
-    # ------------------------------------------------------------------ canli ders
     def pick_slot_for_live(self) -> int:
         """Canli ders icin bolme: once bos olan, yoksa en az ihtiyac duyulan tekrar dersinin bolmesi."""
         for s in self.slot_ids:
@@ -483,7 +475,7 @@ class Engine:
         for lv in live_list:
             aid = lv.get("activityId")
             st_ts = parse_tr(lv.get("actualStartTime"))
-            # Saat bilinmiyorsa (gercek veride hep var) eski davranis: canli kabul et
+            # Saat bilinmiyorsa canli kabul et
             phase = lesson_phase(st_ts, parse_tr(lv.get("actualEndTime")), t_now) if st_ts else "live"
             if aid and aid not in self.live_seen_raw:
                 # Ilk goruste ham veriyi kaydet (alanlari ogrenmek icin). Imzali/gecici linkler yazilmaz.
@@ -492,7 +484,7 @@ class Engine:
                 log.info(f"Canli ders HAM VERI ({phase}): {json.dumps(safe, ensure_ascii=False)[:3000]}")
             if not aid or aid in self.joined_live_ids:
                 continue
-            # ALMS bu listede yaklasan dersleri de dondurur (17.12.2026): sadece ders saati gelmisse gir
+            # ALMS bu listede yaklasan dersleri de dondurur: sadece ders saati gelmisse gir
             if phase != "live":
                 continue
             tries = self.live_attempts.get(aid, 0)
@@ -539,7 +531,6 @@ class Engine:
                 self.live_attempts[aid] = tries + 1
                 log.error(f"Ders saatinde giris basarisiz (deneme {tries + 1}), 1 dk sonra tekrar: {e}")
 
-    # ------------------------------------------------------------------ ana dongu
     async def tick(self, n: int) -> None:
         """Dakikada bir calisan tek tur (testlerde dogrudan cagrilabilir)."""
         if self.switching or not (self.client.username and self.client.password):
@@ -580,7 +571,6 @@ class Engine:
             n += 1
             await self.tick(n)
 
-    # ------------------------------------------------------------------ disari verilen durum
     def state(self, scan_error: Optional[str] = None) -> Dict[str, Any]:
         return {
             "summary": {**summary(self.cached_lessons), "lastScanTs": self.last_scan_ts,

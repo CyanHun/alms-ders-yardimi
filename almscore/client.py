@@ -81,7 +81,6 @@ class AlmsClient:
             await self.http.close()
             self.http = None
 
-    # ------------------------------------------------------------------ giris
     async def fetch_token(self, username: str, password: str) -> Dict[str, Any]:
         """ALMS'den token alir; basarisizsa anlasilir bir mesajla AlmsError atar."""
         await self.start()
@@ -155,7 +154,6 @@ class AlmsClient:
             "error": self.login_error,
         }
 
-    # ------------------------------------------------------------------ API
     async def request(self, method: str, path: str, payload: Any = None, raw_json: Optional[str] = None) -> Any:
         await self.start()
         for attempt in range(2):
@@ -188,7 +186,6 @@ class AlmsClient:
                     return body.strip().strip('"')
         raise AlmsError(f"API {path}: yetki yenilenemedi")
 
-    # ------------------------------------------------------------------ uc noktalar
     async def enrolled_courses(self) -> List[Dict[str, str]]:
         """Hesabin kayitli oldugu aktif dersler: [{title, classId, courseId}]."""
         res = await self.request("POST", "api/course/enrolledcourses",

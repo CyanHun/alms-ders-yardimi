@@ -86,7 +86,6 @@ class Updater:
     def public(self) -> Dict[str, Any]:
         return {**self.state, "current": self.current, "mode": self.settings().get("updateMode", "otomatik")}
 
-    # ------------------------------------------------------------------ denetle
     async def check(self) -> Optional[Dict[str, Any]]:
         async with self._lock:
             self.state.update(status="checking", error=None)
@@ -129,7 +128,6 @@ class Updater:
                 releases = await r.json()
         return pick_github_release(releases, self.current)
 
-    # ------------------------------------------------------------------ indir + dogrula
     async def download(self) -> Optional[str]:
         info = getattr(self, "_info", None)
         if not info:
@@ -176,7 +174,6 @@ class Updater:
         log.info(f"Guncelleme hazir ve dogrulandi: {info['version']}")
         return dest
 
-    # ------------------------------------------------------------------ kur
     def pending_ready(self) -> Optional[str]:
         """Daha once indirilip dogrulanmis, simdikinden yeni bir kurulum dosyasi varsa yolu."""
         if not os.path.isdir(self.folder):

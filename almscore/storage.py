@@ -3,8 +3,7 @@
 Hepsi tek bir klasorde (VDS'te /config). Dosyalar atomik yazilir (once .tmp, sonra yer degistirme).
 Hesap dosyasi sadece sahibinin okuyabilecegi izinle (0600) olusturulur.
 
-Not: Masaustu uygulamasinda sifre bu dosyada DEGIL, isletim sisteminin sifre kasasinda tutulacak;
-bunun icin Storage alt sinifi load_credentials/save_credentials'i degistirebilir.
+Masaustunde sifre bu dosyada degil, Windows sifre kasasinda tutulur (desktop/secure_storage.py bu sinifi genisletir).
 """
 import json
 import logging
@@ -46,7 +45,6 @@ class Storage:
             json.dump(data, f, ensure_ascii=False)
         os.replace(tmp, self._path(name))
 
-    # --- hesap
     def load_credentials(self) -> Tuple[str, str]:
         """Kaydedilmis hesap varsa onu, yoksa ortam degiskenlerindekini (ilk kurulum) dondurur."""
         js = self._read(self.CRED)
@@ -57,7 +55,6 @@ class Storage:
     def save_credentials(self, username: str, password: str) -> None:
         self._write(self.CRED, {"username": username, "password": password}, private=True)
 
-    # --- ayarlar
     def load_settings(self) -> Dict[str, Any]:
         js = self._read(self.SETTINGS)
         return js if isinstance(js, dict) else {}
@@ -68,7 +65,6 @@ class Storage:
         except Exception as e:
             log.warning(f"Ayarlar kaydedilemedi: {e}")
 
-    # --- ders listesi onbellegi (ALMS ders listesi alinamazsa son liste kullanilir)
     def load_courses(self, username: str) -> List[Dict[str, str]]:
         js = self._read(self.COURSES)
         if isinstance(js, dict) and js.get("username") == username and isinstance(js.get("courses"), list):

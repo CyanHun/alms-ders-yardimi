@@ -8,7 +8,6 @@ D = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.a
 os.makedirs(D, exist_ok=True)
 FONT = "Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
 
-# ---------- orbit isareti (0-100 kutu)
 def spark(x, y, r, fill="#f0fdff"):
     k = r * .16
     return (f'<path fill="{fill}" d="M{x},{y-r} C{x+k},{y-k} {x+k},{y-k} {x+r},{y} '
@@ -40,7 +39,6 @@ def mark(uid, accent="star", glow=True):
 def place(cx, cy, size, inner):
     return f'<g transform="translate({cx-size/2:.1f},{cy-size/2:.1f}) scale({size/100:.4f})">{inner}</g>'
 
-# ---------- Samanyolu arka plani
 def galaxy(uid, w, h, seed=7, band=True, consts=True, density=1.0):
     R = random.Random(seed)
     o = (f'<defs><radialGradient id="sp{uid}" cx="78%" cy="18%" r="95%"><stop offset="0" stop-color="#0f2147"/>'
@@ -152,35 +150,28 @@ def gece_bg(w=1920, h=1080, seed=4):
 for _n, _b in (("nebula.svg", nebula_bg()), ("gece.svg", gece_bg())):
     open(os.path.join(D, _n), "w", encoding="utf-8").write(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">' + _b + "</svg>")
-# 0 uygulama arka plani (tam ekran Samanyolu)
 open(os.path.join(D, "galaksi.svg"), "w", encoding="utf-8").write(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">'
     + galaxy("g", 1920, 1080, seed=17, density=.9) + "</svg>")
-# 1 cekirdek isaret (seffaf)
 svg("cyan-logo.svg", 100, 100, mark("m"))
-# 2 uygulama simgesi
 ic = (f'<defs><clipPath id="cl"><rect width="512" height="512" rx="116"/></clipPath></defs><g clip-path="url(#cl)">'
       + galaxy("i", 512, 512, seed=3, consts=False, density=.7) + halo("i", 256, 256, 230) + place(256, 256, 400, mark("i")) +
       '</g><rect x="1.5" y="1.5" width="509" height="509" rx="115" fill="none" stroke="#67e8f9" stroke-opacity=".25" stroke-width="3"/>')
 svg("cyan-simge.svg", 512, 512, ic)
-# 3 GitHub banner
 W, H = 1500, 500
 b = galaxy("b", W, H, seed=11) + halo("b", 250, 250, 260) + place(250, 250, 330, mark("b"))
 b += (f'<text x="470" y="270" fill="#eef7ff" font-size="150" font-weight="700" letter-spacing="-3">Cyan</text>'
       f'<text x="476" y="335" fill="#94a9cc" font-size="36">Kendi araçların, kendi evrenin</text>')
 svg("banner-cyan.svg", W, H, b)
-# 4 Cyan Ders banner
 b = galaxy("d", W, H, seed=21) + halo("d", 250, 250, 260) + place(250, 250, 330, mark("d", "play"))
 b += (f'<text x="470" y="262" fill="#eef7ff" font-size="128" font-weight="700" letter-spacing="-2">Cyan Ders</text>'
       f'<text x="476" y="330" fill="#94a9cc" font-size="34">Derslerin, senin ritminde.</text>')
 svg("banner-cyan-ders.svg", W, H, b)
-# 5 afis
 W2, H2 = 1080, 1620
 p = galaxy("p", W2, H2, seed=5, density=1.2) + halo("p", 540, 700, 470) + place(540, 700, 600, mark("p"))
 p += (f'<text x="540" y="1330" text-anchor="middle" fill="#eef7ff" font-size="150" font-weight="700" letter-spacing="28">CYAN</text>'
       f'<text x="540" y="1400" text-anchor="middle" fill="#94a9cc" font-size="38">Kendi araçların, kendi evrenin</text>')
 svg("afis-cyan.svg", W2, H2, p)
-# 6 urun ailesi
 W3, H3 = 1600, 560
 f = galaxy("f", W3, H3, seed=31)
 for i, (n, a) in enumerate((("Cyan", "star"), ("Cyan Ders", "play"), ("Cyan Panel", "grid"), ("Cyan Pulse", "pulse"))):

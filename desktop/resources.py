@@ -1,6 +1,6 @@
 """Bilgisayarin gucune gore ayni anda kac ders izlenebilecegini onerir.
 
-Olcumler (17.12.2026): bir ders ~0.65 cekirdek ve ~800 MB RAM harciyor (VDS'te Chromium, Windows'ta Edge ayni).
+Olcumler: bir ders ~0.65 cekirdek ve ~800 MB RAM harciyor (VDS'te Chromium, Windows'ta Edge ayni).
 Sinir cogu bilgisayarda islemci degil RAM: oneri o an BOS olan RAM'e bakar (kullanicinin acik programlari dusulmus olur).
 """
 from typing import Any, Dict, Optional

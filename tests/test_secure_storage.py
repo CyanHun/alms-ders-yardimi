@@ -63,6 +63,15 @@ def test_eski_tek_hesap_dosyasi_tasinir(tmp_path):
     assert not os.path.exists(st._path(st.ACCOUNT)) and os.path.exists(st._path(st.ACCOUNTS))
 
 
+def test_hepsini_unut(tmp_path):
+    kr = FakeKeyring()
+    st = SecureStorage(str(tmp_path), kr)
+    st.save_credentials("26900001", "a")
+    st.save_credentials("26900002", "b")
+    st.forget_all()
+    assert kr.d == {} and st.list_accounts() == [] and st.load_credentials() == ("", "")
+
+
 def test_unut(tmp_path):
     kr = FakeKeyring()
     st = SecureStorage(str(tmp_path), kr)

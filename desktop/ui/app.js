@@ -1,5 +1,4 @@
 "use strict";
-// ---------------------------------------------------------------- anahtar ve API
 const TOKEN = (() => {
   const m = location.hash.match(/t=([\w-]+)/);
   if (m) { sessionStorage.setItem("t", m[1]); history.replaceState(null, "", "#ozet"); return m[1]; }
@@ -8,7 +7,6 @@ const TOKEN = (() => {
 
 window.TOKEN = TOKEN; // modul sayfalari (ayni kaynak iframe) API'ye bununla erisir
 
-// ---------------------------------------------------------------- temalar
 const THEMES = [
   { id: "galaksi", name: "Galaksi", note: "Samanyolu, yıldızlar", bg: "url(/ui/marka/galaksi.svg) 70% 50% / cover,#050816", card: "rgba(17,25,52,.8)", acc: "#22d3ee" },
   { id: "gece", name: "Cyan Gece", note: "Karanlık gece gökyüzü", bg: "url(/ui/marka/gece.svg) 60% 50% / cover,#03060d", card: "rgba(9,16,30,.85)", acc: "#22d3ee" },
@@ -40,7 +38,6 @@ async function api(path, method = "GET", body = null) {
   return js;
 }
 
-// ---------------------------------------------------------------- yardimcilar
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const nowTr = () => Date.now() / 1000 + 3 * 3600; // ALMS saatleri Turkiye yerel (UTC+3)
@@ -67,7 +64,6 @@ const almsChip = (l) => {
   return `<span class="chip ${cls}">ALMS: ${esc(l.almsResult)}</span>`;
 };
 
-// ---------------------------------------------------------------- durum
 let S = null;
 let view = "ozet";
 
@@ -116,7 +112,6 @@ function render() {
      materyaller: renderMaterialsSettings, moduller: renderModules }[view] || (() => {}))();
 }
 
-// ---------------------------------------------------------------- ozet
 function renderOzet() {
   const s = S.summary, slots = Object.values(S.slots);
   $("#k-total").textContent = s.total; $("#k-done").textContent = s.completed;
@@ -143,7 +138,6 @@ function renderOzet() {
   }).join("") || '<span class="muted">Ders yok.</span>';
 }
 
-// ---------------------------------------------------------------- bolmeler
 function renderSlots() {
   $("#slots").innerHTML = Object.values(S.slots).map((sl) => {
     if (!sl.active) return `<div class="slot empty"><div><b>Bölme ${sl.slot}</b></div><div>Boş</div></div>`;
@@ -169,7 +163,6 @@ function renderSlots() {
   }).join("");
 }
 
-// ---------------------------------------------------------------- dersler
 let lessonFilter = "todo";
 function renderLessons() {
   const q = $("#lesson-q").value.trim().toLocaleLowerCase("tr");
@@ -198,7 +191,6 @@ function renderLessons() {
   }).join("")}</div>`).join("") || '<div class="card muted">Filtreye uygun ders yok.</div>';
 }
 
-// ---------------------------------------------------------------- ayarlar ve hesap
 let modsKey = "";
 const modIcon = (m) => m.icon ? `<span class="nicon">${esc(m.icon)}</span>` : '<svg class="ic"><use href="#i-modul"/></svg>';
 const ini = (n) => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toLocaleUpperCase("tr");
@@ -249,7 +241,6 @@ async function saveSettings(body) {
   } catch (e) { toast("Hata: " + e.message); await load(); }
 }
 
-// ---------------------------------------------------------------- materyaller
 const M = { courses: null, classId: null, items: [], sel: new Set(), loading: false, doneCount: -1, collapsed: new Set(), seen: new Set() };
 const mb = (b) => b >= 1e6 ? (b / 1e6).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
 
@@ -394,7 +385,6 @@ document.addEventListener("change", (ev) => {
   else if (t.id === "m-assign") saveSettings({ includeAssignments: t.checked }).then(() => loadMaterials(true));
 });
 
-// ---------------------------------------------------------------- hesaplar
 function accRow(x, login) {
   const u = esc(x.username);
   return `<div class="acc-row ${x.active ? "on" : ""}"><div class="avatar">${esc(ini(x.name || x.username))}</div>
@@ -479,7 +469,6 @@ $("#acc-form").addEventListener("submit", async (ev) => {
 });
 document.querySelector(".side-foot").addEventListener("click", () => { location.hash = "#hesap"; });
 
-// ---------------------------------------------------------------- moduller
 const MD = { list: [], catalog: [], sel: null, tab: "kurulu", dir: "" };
 async function loadModules() {
   try {
@@ -560,7 +549,6 @@ $("#mod-file").addEventListener("change", async (ev) => {
   } catch (e) { toast("Paket kabul edilmedi: " + e.message, 6000); }
 });
 
-// ---------------------------------------------------------------- kayitlar
 async function loadLogs() {
   if (view !== "kayitlar") return;
   try {
@@ -571,7 +559,6 @@ async function loadLogs() {
   } catch (e) { $("#logs").textContent = "Kayıtlar alınamadı: " + e.message; }
 }
 
-// ---------------------------------------------------------------- olaylar
 function route() { view = (location.hash.replace("#", "") || "ozet"); if (S) render(); loadLogs(); loadDownloads(); if (view === "moduller") loadModules(); }
 window.addEventListener("hashchange", route);
 

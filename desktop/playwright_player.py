@@ -1,10 +1,10 @@
 """Masaustu oynaticisi: Playwright ile bilgisayardaki Edge (ya da Chrome).
 
 - Tek tarayici sureci, her bolme ayri bir baglam (BrowserContext): ayri cerezler, daha az RAM.
-- Varsayilan gizli (headless); 17.12.2026 testinde gizli izlemenin ALMS'de sayildigi dogrulandi.
+- Varsayilan gizli (headless); gizli izlemenin ALMS'de sayildigi dogrulandi.
 - Playwright'in kendi Chromium'u kullanilmaz: H.264 calamadigi icin Perculus kayitlari oynamayabilir.
 - Oynatma: Perculus kaydi kendiliginden baslar; oynat butonu "Oynat" diyorsa basilir, "Duraklat" diyorsa dokunulmaz.
-- Izleme verisi (17.12.2026 ag olcumu): Perculus oynarken 30 sn'de bir, duraklatinca hemen
+- Izleme verisi (ag olcumu): Perculus oynarken 30 sn'de bir, duraklatinca hemen
   POST /iapi/log/replay-watch {"segments":[{"from":0,"to":213}],"recording_duration":...,"replay_speed":1} gonderir.
   ALMS izlemeyi her oturumda 310 sn'lik TAM bloklarla sayiyor (5 olcumle dogrulandi, bkz. docs/perculus-sayim.md):
   yarim kalan son blok kaybolur. Bu yuzden bolmeleri gereksiz kapatmamak onemli; unsaved_seconds() kaybolacak
@@ -75,7 +75,6 @@ class PlaywrightPlayer(Player):
         self.slots: Dict[int, _Slot] = {}
         self._closing: set = set()
 
-    # ------------------------------------------------------------------ tarayici
     async def start(self) -> None:
         if self.browser and self.browser.is_connected():
             return
@@ -97,7 +96,6 @@ class PlaywrightPlayer(Player):
                 log.warning(f"{ch} acilamadi: {str(e).splitlines()[0]}")
         raise RuntimeError(f"Edge ya da Chrome bulunamadı: {last_err}")
 
-    # ------------------------------------------------------------------ Player arayuzu
     async def open(self, slot: int, url: str, live: bool) -> None:
         await self.start()
         await self.close(slot)
@@ -143,7 +141,6 @@ class PlaywrightPlayer(Player):
             await self._pw.stop()
             self._pw = None
 
-    # ------------------------------------------------------------------ durum
     async def state(self, slot: int) -> Dict[str, Any]:
         """Oynaticinin sayaci: {'position': sn, 'duration': sn, 'playing': bool}."""
         st = self.slots.get(slot)
@@ -169,7 +166,6 @@ class PlaywrightPlayer(Player):
             "button": js.get("button"),
         }
 
-    # ------------------------------------------------------------------ ic isler
     def _mark_crash(self, slot: int, st: _Slot) -> None:
         st.crashed = True
         log.warning(f"Bolme {slot}: sayfa coktu")

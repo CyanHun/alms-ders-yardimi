@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 
 from aiohttp import web
 
-from almscore import AlmsClient, Engine
+from almscore import Engine
 from almscore.client import AlmsError
 from almscore.timeutil import TR_OFFSET
 
@@ -106,7 +106,6 @@ class AppServer:
         if hasattr(engine.player, "headless"):
             engine.player.headless = not self.show_windows
 
-    # ------------------------------------------------------------------ sunucu
     def make_app(self) -> web.Application:
         app = web.Application(middlewares=[self._guard], client_max_size=paket.MAX_ZIP + 1024 * 1024)
         r = app.router
@@ -187,7 +186,6 @@ class AppServer:
             log.error(f"Uygulama API hatasi {request.method} {request.path}: {e}\n{traceback.format_exc()}")
             return web.json_response({"ok": False, "error": str(e)}, status=500)
 
-    # ------------------------------------------------------------------ uclar
     async def index(self, request: web.Request):
         resp = web.FileResponse(os.path.join(UI_DIR, "index.html"))
         resp.headers["Cache-Control"] = "no-store"
@@ -380,7 +378,6 @@ class AppServer:
         self.storage.save_settings({k: v for k, v in all_settings.items() if k != "maxSlots"})
         return web.json_response({"ok": True, "settings": {**settings, **extra}, "note": note})
 
-    # ------------------------------------------------------------------ guncelleme
     async def _update_loop(self) -> None:
         await asyncio.sleep(60)  # acilisi yavaslatmasin
         while True:
@@ -448,7 +445,6 @@ class AppServer:
         asyncio.create_task(self._drain_and_install(path, max_wait_s=0))
         return web.json_response({"ok": True})
 
-    # ------------------------------------------------------------------ moduller
     def modules_public(self) -> List[Dict[str, Any]]:
         """Sol menude gosterilecek modul girisleri (sadece acik ve calisan moduller)."""
         from . import modules as mods
@@ -520,7 +516,6 @@ class AppServer:
         log.info(f"Modul silindi: {mid}")
         return web.json_response({"ok": True})
 
-    # ------------------------------------------------------------------ materyaller
     def _course(self, class_id: str) -> Dict[str, str]:
         c = next((c for c in self.engine.courses if c["classId"] == class_id), None)
         if not c:

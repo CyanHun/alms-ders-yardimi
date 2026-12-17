@@ -31,7 +31,6 @@ class SecureStorage(Storage):
             import keyring as keyring_backend  # noqa: N813
         self.kr = keyring_backend
 
-    # --- hesap listesi
     def _accounts_doc(self) -> dict:
         js = self._read(self.ACCOUNTS)
         if isinstance(js, dict) and isinstance(js.get("accounts"), list):
@@ -84,7 +83,6 @@ class SecureStorage(Storage):
         self._write(self.ACCOUNTS, doc)
         self._delete_password(username)
 
-    # --- Storage arayuzu (motor/istemci bunlari kullanir)
     def load_credentials(self) -> Tuple[str, str]:
         username = self._accounts_doc()["active"]
         if not username:
@@ -105,6 +103,12 @@ class SecureStorage(Storage):
         username = self._accounts_doc()["active"]
         if username:
             self.remove_account(username)
+
+    def forget_all(self) -> None:
+        """Kayitli tum hesaplari kasadan ve listeden siler (kaldirma sirasinda)."""
+        for a in self._accounts_doc()["accounts"]:
+            self._delete_password(a["username"])
+        self._write(self.ACCOUNTS, {"active": "", "accounts": []})
 
     def _delete_password(self, username: str) -> None:
         try:
