@@ -174,7 +174,7 @@ def main():
             from .app_server import APP_VERSION
             from .updater import Updater
             st = SecureStorage().load_settings()
-            if st.get("updateMode", "otomatik") != "kapali":
+            if st.get("updateMode", "otomatik") == "otomatik":
                 upd = Updater(APP_VERSION, default_folder(), lambda: st)
                 pending = upd.pending_ready()
                 if pending:

@@ -36,7 +36,7 @@ from .updater import CHECK_EVERY_S, Updater
 
 log = logging.getLogger("almscore.app")
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
-APP_VERSION = "0.8.0"
+APP_VERSION = "0.8.1"
 # Guncellemeden once acik bolmeler, ALMS'nin sayim blogunu tamamladiginda (kaybolacak sure bu kadar sn'den az) kapatilir
 DRAIN_MAX_UNSAVED_S = 30
 
@@ -396,7 +396,7 @@ class AppServer:
         return web.json_response({"ok": True, "closedLessons": closed})
 
     async def _update_loop(self) -> None:
-        await asyncio.sleep(60)  # acilisi yavaslatmasin
+        await asyncio.sleep(10)  # acilisi yavaslatmasin
         while True:
             try:
                 if self.update_mode != "kapali" and not self.draining:

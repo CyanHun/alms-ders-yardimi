@@ -25,7 +25,7 @@ log = logging.getLogger("almscore.update")
 GITHUB_REPO = "CyanHun/alms-ders-yardimi"
 TAG_RE = re.compile(r"^masaustu-v(\d+(?:\.\d+)*)$")
 SETUP_RE = re.compile(r"Kurulum-(\d+(?:\.\d+)*)\.exe$", re.I)
-CHECK_EVERY_S = 6 * 3600
+CHECK_EVERY_S = 30 * 60
 
 
 def parse_version(v: str) -> Tuple[int, ...]:
@@ -52,7 +52,7 @@ def pick_github_release(releases: Any, current: str, include_prerelease: bool = 
         if not m:
             continue
         ver = m.group(1)
-        asset = next((a for a in r.get("assets") or [] if SETUP_RE.search(a.get("name") or "")), None)
+        asset = next((a for a in r.get("assets") or [] if (match := SETUP_RE.search(a.get("name") or "")) and match.group(1) == ver), None)
         if not asset:
             continue
         digest = asset.get("digest") or ""
@@ -126,7 +126,7 @@ class Updater:
                 if r.status != 200:
                     raise RuntimeError(f"GitHub yanıt vermedi (HTTP {r.status})")
                 releases = await r.json()
-        return pick_github_release(releases, self.current)
+        return pick_github_release(releases, self.current, include_prerelease=False)
 
     async def download(self) -> Optional[str]:
         info = getattr(self, "_info", None)

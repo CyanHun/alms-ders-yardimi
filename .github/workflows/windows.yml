@@ -1,0 +1,46 @@
+name: Cyan Windows
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r desktop/requirements.txt pillow pytest pyinstaller
+      - name: Set release version
+        run: |
+          $file = 'desktop/app_server.py'
+          $src = Get-Content $file -Raw
+          if (!$src.Contains('APP_VERSION = "0.8.1"')) { throw 'Update release series' }
+          $src.Replace('APP_VERSION = "0.8.1"', 'APP_VERSION = "0.8.${{ github.run_number }}"') | Set-Content $file -Encoding utf8NoBOM
+      - run: python -m pytest tests -q
+      - run: python packaging/build.py --cikti C:\cyan
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: C:/cyan/*-Kurulum-*.exe
+          if-no-files-found: error
+          retention-days: 2
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: 0.8.${{ github.run_number }}
+        run: |
+          gh release create "masaustu-v$VERSION" "ALMS-Ders-Izleme-Kurulum-$VERSION.exe" --target "$GITHUB_SHA" --title "Cyan Ders Yardımcısı $VERSION" --notes "main • $GITHUB_SHA"
+

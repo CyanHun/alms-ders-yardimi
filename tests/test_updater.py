@@ -73,3 +73,8 @@ def test_yanlis_parmak_izi_reddedilir_ve_silinir(tmp_path):
 def test_parmak_izi_yoksa_indirilmez(tmp_path):
     up, path = _run_download(tmp_path, b"x", None)
     assert path is None and "SHA-256" in up.state["error"]
+
+
+def test_mismatched_setup_version():
+    wrong = _rel("masaustu-v0.8.2", [("ALMS-Ders-Izleme-Kurulum-0.8.1.exe", "sha256:bb")], pre=False)
+    assert pick_github_release([wrong], "0.8.0") is None
