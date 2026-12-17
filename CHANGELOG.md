@@ -1,5 +1,17 @@
 # Sürüm notları
 
+## Yayınlanmadı (dal: asama1-cekirdek)
+
+### Aşama 1: ortak çekirdek
+- Panel kodu `almscore/` çekirdeğine ayrıldı: ALMS istemcisi, ders kuralları, bölme motoru, depolama.
+- Tarayıcı katmanı `Player` arayüzünün arkasına alındı; VDS'te Chromium/Xvfb (`panel/vds_player.py`), masaüstünde Playwright gelecek.
+- Bölme sayısı sabit 4 değil; oynatıcı kaç bölme sunuyorsa (masaüstünde 1–8).
+- Okul adresleri `SchoolConfig` ile ayrıldı (varsayılan KÜN).
+- 40 birim testi (`tests/`), ağ ve tarayıcı olmadan.
+- Davranış değişmedi: sunucuda yan konteynerde v1.01 ile karşılaştırıldı, 26 dersin tüm alanları, özet ve hesap aynı.
+- Docker imajı artık deponun kökünden derlenir: `docker build -f panel/Dockerfile .`
+- Küçük düzeltme: token iki kez reddedilirse istek sessizce boş dönmek yerine hata verir.
+
 ## v1.01 — 17.12.2026
 
 VDS'te çalışan ilk kararlı sürüm.

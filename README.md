@@ -5,7 +5,7 @@ Kapadokya Üniversitesi uzaktan eğitim sistemindeki (ALMS / Perculus) ders kay�
 Sürüm notları: [CHANGELOG.md](CHANGELOG.md)
 
 ## Nasıl çalışır?
-1. **Panel sunucusu** (`panel/server.py`, Python + aiohttp) ALMS'ye giriş yapar, dersleri, yüzdeleri ve canlı dersleri API'den okur.
+1. **Çekirdek** (`almscore/`) ALMS'ye giriş yapar, dersleri, yüzdeleri ve canlı dersleri API'den okur; hangi dersin hangi bölmede açılacağına karar verir. VDS paneli ve masaüstü uygulaması aynı çekirdeği kullanır.
 2. Bir dersi açmak için ALMS'den Perculus giriş linki ister (`api/virtualclass/join`) ve linki bir **Chromium** penceresinde açar.
 3. Chromium pencereleri **Xvfb** sanal ekranında (1920x1080) 2x2 dizilir; **xdotool** pencereleri yerleştirir ve oynatır.
 4. Perculus izlenen süreyi kendisi kaydeder; panel 3 dakikada bir `calculateprogress` ile yüzdeleri günceller.
@@ -15,28 +15,29 @@ Sürüm notları: [CHANGELOG.md](CHANGELOG.md)
 ## Klasörler
 | Yol | İçerik |
 |---|---|
-| `panel/` | Docker imajı: panel sunucusu, arayüz (`static/index.html`), Chromium çerez eklentisi (`ext/`) |
+| `almscore/` | Ortak çekirdek: `client.py` (ALMS API), `lessons.py` (tamamlanma kuralları), `engine.py` (bölme motoru), `storage.py` (ayar/hesap dosyaları) |
+| `panel/` | VDS paneli: web sunucusu (`server.py`), Chromium/Xvfb oynatıcısı (`vds_player.py`), arayüz (`static/index.html`), çerez eklentisi (`ext/`) |
+| `tests/` | Birim testleri (ağ ve tarayıcı gerektirmez): `python -m pytest tests` |
 | `auth/` | Panelin giriş sayfası ve oturum çerezi (systemd servisi) |
 | `nginx/` | Örnek nginx ayarı (`PANEL_ALAN_ADI`, `SUNUCU_IP` yer tutucularıyla) |
 
 ## Kurulum (Ubuntu VDS)
 ```bash
-# 1) Panel imajı
-cd panel
-cp .env.example .env            # ALMS numarası ve şifresi (sonra panelden de değiştirilebilir)
-docker build -t almsp-panel:latest .
+# 1) Panel imajı (deponun kökünden derlenir)
+cp panel/.env.example panel/.env   # ALMS numarası ve şifresi (sonra panelden de değiştirilebilir)
+docker build -f panel/Dockerfile -t almsp-panel:latest .
 mkdir -p /opt/almsp-panel/config /opt/almsp-panel/profiles && chmod 700 /opt/almsp-panel/config
 docker run -d --name almsp-panel --restart unless-stopped --shm-size 2g \
   -p 127.0.0.1:6081:6080 -p 127.0.0.1:8091:8090 \
-  --env-file .env \
+  --env-file panel/.env \
   -v /opt/almsp-panel/config:/config \
   -v /opt/almsp-panel/profiles:/data/profiles \
   almsp-panel:latest
 
 # 2) Giriş servisi (kullanıcılar htpasswd dosyasından, SHA-512)
-mkdir -p /opt/almsp-auth && cp ../auth/auth.py /opt/almsp-auth/
+mkdir -p /opt/almsp-auth && cp auth/auth.py /opt/almsp-auth/
 htpasswd -B -c /opt/almsp-panel/.htpasswd kullanici   # ya da: openssl passwd -6
-cp ../auth/almsp-auth.service /etc/systemd/system/ && systemctl enable --now almsp-auth
+cp auth/almsp-auth.service /etc/systemd/system/ && systemctl enable --now almsp-auth
 
 # 3) nginx + sertifika
 #    nginx/almsp_panel.conf.example dosyasındaki PANEL_ALAN_ADI ve SUNUCU_IP'yi doldurup nginx'e ekleyin,
