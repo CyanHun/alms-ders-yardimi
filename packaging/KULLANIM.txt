@@ -1,0 +1,37 @@
+Cyan Ders Yardımcısı — Kullanım
+==========================
+
+KURULUM
+1. Zip dosyasını istediğin bir klasöre çıkar (örn. Belgeler). Masaüstüne de olur.
+   Program klasöründen çalışır, kurulum gerekmez.
+2. "ALMS-Ders-Izleme.exe" dosyasına çift tıkla.
+3. Windows "Windows bilgisayarınızı korudu" derse: "Ek bilgi" > "Yine de çalıştır".
+   (Program imzalı olmadığı için bu uyarı çıkar.)
+
+GEREKENLER
+- Windows 10 ya da 11.
+- Microsoft Edge (Windows'ta zaten yüklüdür) ya da Google Chrome.
+- İnternet bağlantısı.
+
+İLK AÇILIŞ
+- Kapadokya Üniversitesi uzaktan eğitim (ALMS) öğrenci numaran ve şifrenle giriş yap.
+- Şifren bu bilgisayarda Windows Kimlik Bilgisi Yöneticisi'nde şifreli saklanır,
+  sadece ALMS'ye gönderilir. "Hesap" sayfasından çıkış yapınca silinir.
+
+KULLANIM
+- Özet: kaç ders tamamlandı, sıradaki canlı ders.
+- Bölmeler: şu an izlenen dersler. "Henüz sayılmayan" süre, ALMS'nin izlemeyi
+  5 dk 10 sn'lik bloklarla saymasından kaynaklanır; bölmeyi kapatırsan o kısım sayılmaz.
+- Dersler: bütün sanal sınıflar, ALMS sonucu ve hedefe kalan yüzde.
+- Materyaller: ders dosyalarını seçerek indir. Program kendi kendine hiçbir şey indirmez.
+  Varsayılan klasör programın yanındaki "İndirilenler" klasörüdür.
+- Ayarlar: aynı anda kaç ders (bilgisayarına göre öneri var), 7/24 otomatik izleme,
+  canlı derse otomatik giriş, pencereleri göster/gizle.
+- Kayıtlar: programın ne yaptığının ayrıntılı kaydı.
+
+ÖNEMLİ
+- Bilgisayar uyku moduna geçerse izleme durur.
+- Program aynı anda sadece bir kez açılabilir.
+- Ayarlar ve kayıtlar: %APPDATA%\ALMS Ders İzleme
+- Bu program ders kayıtlarını ekran başında olmadan oynatır. Kullanmadan önce okulunun
+  devam ve kullanım kurallarını göz önünde bulundur.

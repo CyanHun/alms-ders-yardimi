@@ -1,3 +1,5 @@
+# Deponun kokunden derlenir (cekirdek almscore/ panel klasorunun disinda):
+#   docker build -f panel/Dockerfile -t almsp-panel:latest .
 FROM debian:bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -26,11 +28,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 RUN mkdir -p /root/.config/openbox /app/static /data/profiles
 
-COPY openbox-rc.xml /root/.config/openbox/rc.xml
-COPY entrypoint.sh /app/entrypoint.sh
-COPY server.py /app/server.py
-COPY static/ /app/static/
-COPY ext/ /app/ext/
+COPY panel/openbox-rc.xml /root/.config/openbox/rc.xml
+COPY panel/entrypoint.sh /app/entrypoint.sh
+COPY almscore/ /app/almscore/
+COPY panel/server.py panel/vds_player.py /app/
+COPY panel/static/ /app/static/
+COPY panel/ext/ /app/ext/
 RUN sed -i 's/\r$//' /app/entrypoint.sh && chmod +x /app/entrypoint.sh
 
 EXPOSE 6080 8090

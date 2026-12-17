@@ -1,0 +1,691 @@
+"use strict";
+const TOKEN = (() => {
+  const m = location.hash.match(/t=([\w-]+)/);
+  if (m) { sessionStorage.setItem("t", m[1]); history.replaceState(null, "", "#ozet"); return m[1]; }
+  return sessionStorage.getItem("t") || "";
+})();
+
+window.TOKEN = TOKEN; // modul sayfalari (ayni kaynak iframe) API'ye bununla erisir
+
+const THEMES = [
+  { id: "galaksi", name: "Galaksi", note: "Samanyolu, yıldızlar", bg: "url(/ui/marka/galaksi.svg) 70% 50% / cover,#050816", card: "rgba(17,25,52,.8)", acc: "#22d3ee" },
+  { id: "gece", name: "Cyan Gece", note: "Karanlık gece gökyüzü", bg: "url(/ui/marka/gece.svg) 60% 50% / cover,#03060d", card: "rgba(9,16,30,.85)", acc: "#22d3ee" },
+  { id: "nebula", name: "Nebula", note: "Renkli bulutlar, derin uzay", bg: "url(/ui/marka/nebula.svg) 50% 40% / cover,#0a0618", card: "rgba(32,18,66,.8)", acc: "#22d3ee" },
+  { id: "okyanus", name: "Okyanus", note: "Koyu turkuaz", bg: "radial-gradient(circle at 90% 0%,#0f766e,transparent 55%),#021417", card: "#062a31", acc: "#2dd4bf" },
+  { id: "amoled", name: "AMOLED", note: "Tam siyah", bg: "#000", card: "#0d1116", acc: "#22d3ee" },
+  { id: "aydinlik", name: "Aydınlık", note: "Açık, cyan vurgulu", bg: "linear-gradient(135deg,#eef6fb,#d9eef7)", card: "#fff", acc: "#0891b2" },
+];
+function applyTheme(id) {
+  id = THEMES.some((t) => t.id === id) ? id : "galaksi";
+  document.documentElement.dataset.theme = id;
+  localStorage.setItem("tema", id);
+}
+applyTheme(localStorage.getItem("tema") || "galaksi"); // acilista titreme olmasin
+function renderThemes() {
+  const cur = document.documentElement.dataset.theme;
+  const html = THEMES.map((t) => `<button class="theme ${t.id === cur ? "on" : ""}" data-theme-pick="${t.id}">
+      <div class="pv" style="background:${t.bg}"><u style="background:${t.card}"></u><i style="background:${t.acc};box-shadow:0 0 10px ${t.acc}"></i></div>
+      <b>${esc(t.name)}</b><small>${esc(t.note)}</small></button>`).join("");
+  if ($("#themes").innerHTML !== html) $("#themes").innerHTML = html;
+}
+
+async function api(path, method = "GET", body = null) {
+  const opts = { method, headers: { "X-App-Token": TOKEN } };
+  if (body !== null) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const r = await fetch(path, opts);
+  const js = await r.json().catch(() => ({}));
+  if (!r.ok || js.ok === false) throw new Error(js.error || ("HTTP " + r.status));
+  return js;
+}
+
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nowTr = () => Date.now() / 1000 + 3 * 3600; // ALMS saatleri Turkiye yerel (UTC+3)
+function hms(s) {
+  if (s == null) return "–";
+  s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0");
+}
+function dur(s) {
+  s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  if (h) return `${h} sa ${m} dk`; if (m) return `${m} dk ${x} sn`; return `${x} sn`;
+}
+let toastTimer;
+function toast(msg, ms = 3500) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, ms); }
+function confirmBox(text, yesLabel = "Kapat", danger = true) {
+  return new Promise((res) => {
+    const d = $("#confirm"); $("#confirm-text").textContent = text; $("#confirm-yes").textContent = yesLabel;
+    $("#confirm-yes").className = "btn " + (danger ? "danger" : "primary");
+    d.onclose = () => res(d.returnValue === "yes"); d.showModal();
+  });
+}
+const almsChip = (l) => {
+  const cls = l.almsResult === "Tamamladı" ? "ok" : l.almsResult === "Başarısız" ? "bad" : "blue";
+  return `<span class="chip ${cls}">ALMS: ${esc(l.almsResult)}</span>`;
+};
+
+let S = null;
+let view = "ozet";
+
+async function load() {
+  try {
+    S = await api("/api/state");
+    render();
+  } catch (e) {
+    if (String(e.message).includes("yetkisiz")) document.body.innerHTML = "<p style='padding:30px'>Oturum anahtarı geçersiz. Uygulamayı yeniden açın.</p>";
+  }
+}
+
+function render() {
+  const loggedIn = S.app.loggedIn;
+  $("#login-view").hidden = loggedIn;
+  $("#app-view").hidden = !loggedIn;
+  if (!loggedIn) { renderSavedAccounts(); return; }
+  $("#nav-mods").textContent = (S.modules || []).length || "";
+  $("#demo-banner").hidden = !S.app.demo;
+  const err = S.account.error;
+  $("#login-banner").hidden = !err; if (err) $("#login-banner").textContent = "ALMS'ye giriş yapılamadı: " + err;
+  $("#app-ver").textContent = "Sürüm " + S.app.version;
+  $("#loading-banner").hidden = !(S.summary.scanning || (!S.summary.lastScanTs && !err));
+  $("#who-name").textContent = S.account.fullName || S.account.username || "—";
+  $("#who-avatar").textContent = ini(S.account.fullName || S.account.username);
+  if (S.settings.theme && S.settings.theme !== document.documentElement.dataset.theme) applyTheme(S.settings.theme);
+  $("#who-no").textContent = S.account.studentNo || "";
+  const slots = Object.values(S.slots), open = slots.filter((x) => x.active).length;
+  $("#nav-slots").textContent = open ? `${open}/${slots.length}` : "";
+  $("#nav-todo").textContent = S.summary.incompleteReplayable || "";
+  const dot = $("#run-dot"), txt = $("#run-text");
+  dot.className = "dot " + (err ? "bad" : open ? "ok" : "warn");
+  txt.textContent = err ? "ALMS hatası" : open ? `${open} ders izleniyor` : (S.settings.autoNext ? "Bekliyor" : "Otomatik kapalı");
+  renderModulesNav();
+  renderUpdateBanner();
+  document.querySelectorAll(".nav").forEach((a) => a.classList.toggle("on", a.dataset.view === view));
+  const page = view.startsWith("m-") ? "modul" : view;
+  document.querySelectorAll("[data-page]").forEach((p) => p.hidden = p.dataset.page !== page);
+  if (view.startsWith("m-")) {
+    const src = `/modules/${encodeURIComponent(view.slice(2))}/index.html`;
+    if (!$("#module-frame").src.endsWith(src)) $("#module-frame").src = src;
+  }
+  // Ders listesinde bolme secilirken (acilir menu odakta) yeniden cizme: secim sifirlanmasin
+  if (view === "dersler" && document.activeElement && document.activeElement.tagName === "SELECT") return;
+  ({ ozet: renderOzet, bolmeler: renderSlots, dersler: renderLessons, ayarlar: renderSettings, hesap: renderAccount,
+     materyaller: renderMaterialsSettings, moduller: renderModules }[view] || (() => {}))();
+}
+
+function renderOzet() {
+  const s = S.summary, slots = Object.values(S.slots);
+  $("#k-total").textContent = s.total; $("#k-done").textContent = s.completed;
+  $("#k-todo").textContent = s.incompleteReplayable; $("#k-slots").textContent = `${slots.filter((x) => x.active).length} / ${slots.length}`;
+  const lives = S.lessons.filter((l) => l.phase === "live" || l.phase === "upcoming").sort((a, b) => a.startTs - b.startTs);
+  const nl = $("#next-live");
+  if (!lives.length) nl.innerHTML = '<span class="muted">Planlanmış canlı ders yok.</span>';
+  else {
+    const l = lives[0], left = l.startTs - nowTr();
+    nl.innerHTML = `<div class="live-next"><b>${esc(l.courseTitle)}</b><div>${esc(l.name)}</div>
+      <div class="countdown">${l.phase === "live" ? "● Şu an canlı" : esc(dur(left)) + " sonra"}</div>
+      <div class="muted">${esc(l.scheduleText)} · ${S.settings.autoLive ? "otomatik girilecek" : "otomatik giriş kapalı"}</div></div>`;
+  }
+  const st = S.settings;
+  $("#auto-summary").innerHTML = [
+    [st.autoNext, "7/24 otomatik izleme"], [st.autoLive, "Canlı derse otomatik giriş"],
+    [!st.showWindows, "Pencereler gizli"], [true, `Hedef: ders kriteri${st.marginPct ? " + %" + st.marginPct : ""}`],
+  ].map(([on, t]) => `<li class="${on ? "on" : ""}">${esc(t)}</li>`).join("");
+  const by = {};
+  for (const l of S.lessons) { (by[l.courseTitle] ||= { t: 0, d: 0 }).t++; if (l.isCompleted) by[l.courseTitle].d++; }
+  $("#course-progress").innerHTML = Object.entries(by).map(([c, v]) => {
+    const p = v.t ? Math.round(100 * v.d / v.t) : 0;
+    return `<div class="cp-row"><span class="name">${esc(c)}</span><div class="bar"><i class="${p === 100 ? "ok" : ""}" style="width:${p}%"></i></div><span class="muted">${v.d}/${v.t}</span></div>`;
+  }).join("") || '<span class="muted">Ders yok.</span>';
+}
+
+function renderSlots() {
+  $("#slots").innerHTML = Object.values(S.slots).map((sl) => {
+    if (!sl.active) return `<div class="slot empty"><div><b>Bölme ${sl.slot}</b></div><div>Boş</div></div>`;
+    const l = sl.lesson, p = sl.player || {};
+    const live = l.phase === "live" && !l.isCompleted;
+    const pos = p.duration ? Math.min(100, 100 * p.position / p.duration) : 0;
+    const tgt = l.target || 0, cur = l.isPctType ? l.replayProgress : null;
+    return `<div class="slot on ${live ? "live" : ""}">
+      <div class="slot-top"><b>Bölme ${sl.slot}</b>
+        ${p.playing === false ? '<span class="chip warn">Duraklatıldı</span>' : live ? '<span class="chip live">Canlı</span>' : '<span class="chip ok">Oynuyor</span>'}
+        <button class="btn sm danger" data-close="${sl.slot}" data-unsaved="${p.unsavedSeconds || 0}">Kapat</button></div>
+      <div class="course">${esc(l.courseTitle)}</div><div class="lname" title="${esc(l.name)}">${esc(l.name)}</div>
+      <div class="bar" title="Kayıttaki konum"><i style="width:${pos}%"></i></div>
+      <div class="muted small">${hms(p.position)} / ${hms(p.duration)}</div>
+      <div class="metrics">
+        <div><span>Bu oturum</span>${hms(p.sessionSeconds)}</div>
+        <div><span>Henüz sayılmayan</span>${hms(p.unsavedSeconds)}</div>
+        <div><span>Tekrar / hedef</span>${cur == null ? "katılım" : `%${cur} / %${tgt}`}</div>
+      </div>
+      ${cur == null ? "" : `<div class="bar" title="Tekrar izleme oranı"><i class="${cur >= tgt ? "ok" : ""}" style="width:${Math.min(100, cur)}%"></i><div class="mark" style="left:${Math.min(99.5, tgt)}%"></div></div>`}
+      <div>${almsChip(l)} <span class="muted small">${sl.elapsedMin} dk açık</span></div>
+    </div>`;
+  }).join("");
+}
+
+let lessonFilter = "todo";
+function renderLessons() {
+  const q = $("#lesson-q").value.trim().toLocaleLowerCase("tr");
+  const openIn = {}; for (const sl of Object.values(S.slots)) if (sl.active) openIn[sl.lesson.activityId] = sl.slot;
+  const list = S.lessons.filter((l) => {
+    if (lessonFilter === "todo" && (l.isCompleted || l.phase === "upcoming")) return false;
+    if (lessonFilter === "done" && !l.isCompleted) return false;
+    if (lessonFilter === "upcoming" && !(l.phase === "upcoming" || l.phase === "live")) return false;
+    return !q || (l.name + " " + l.courseTitle).toLocaleLowerCase("tr").includes(q);
+  });
+  const groups = {}; for (const l of list) (groups[l.courseTitle] ||= []).push(l);
+  const slotOpts = Object.values(S.slots).sort((a, b) => a.active - b.active)
+    .map((sl) => `<option value="${sl.slot}">Bölme ${sl.slot}${sl.active ? " (değiştir)" : ""}</option>`).join("");
+  $("#lessons").innerHTML = Object.entries(groups).map(([c, ls]) => `<div class="course-block"><h3>${esc(c)} (${ls.length})</h3>${ls.map((l) => {
+    const here = openIn[l.activityId];
+    let line2;
+    if (l.phase === "upcoming") line2 = `<span class="chip blue">${esc(l.scheduleText)}</span> <span class="muted">henüz yapılmadı</span>`;
+    else if (l.isPctType) line2 = `Sayılan %${l.progress} (canlı %${l.liveProgress}, tekrar %${l.replayProgress}) · hedef %${l.target}` +
+      (l.replayNeeded > 0 ? ` · <span style="color:var(--warn)">tekrar %${l.target}'e çıkmalı (kalan %${l.replayNeeded})</span>` : "");
+    else line2 = "Yüzde aranmıyor, katılım yeterli";
+    const canOpen = l.virtualClassRemoteId && l.phase !== "upcoming";
+    return `<div class="lesson"><div class="t"><b title="${esc(l.name)}">${esc(l.name)}</b><small>${esc(l.completionTypeLabel)}</small></div>
+      <div class="p"><div class="line">${almsChip(l)} ${l.phase === "live" ? '<span class="chip live">● Canlı</span>' : ""} ${l.isCompleted ? '<span class="chip ok">Hedefe ulaştı</span>' : ""}</div>
+        <div class="line">${line2}</div></div>
+      <div class="a">${here ? `<span class="chip ok">▶ Bölme ${here}</span>` : canOpen ? `<select data-slotsel="${esc(l.activityId)}">${slotOpts}</select><button class="btn sm" data-open="${esc(l.activityId)}">Aç</button>` : ""}</div></div>`;
+  }).join("")}</div>`).join("") || '<div class="card muted">Filtreye uygun ders yok.</div>';
+}
+
+let modsKey = "";
+const modIcon = (m) => m.icon ? `<span class="nicon">${esc(m.icon)}</span>` : '<svg class="ic"><use href="#i-modul"/></svg>';
+const ini = (n) => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toLocaleUpperCase("tr");
+function renderModulesNav() {
+  const mods = S.modules || [], key = JSON.stringify(mods);
+  if (key === modsKey) return;
+  modsKey = key;
+  $("#nav-modules").innerHTML = mods.map((m) => `<a href="#m-${esc(m.id)}" data-view="m-${esc(m.id)}" class="nav">${modIcon(m)}${esc(m.title)}</a>`).join("");
+}
+
+function renderUpdateBanner() {
+  const u = S.update || {}, b = $("#update-banner");
+  let html = "";
+  if (u.status === "installing") html = "Güncelleme kuruluyor; uygulama kapanıp yeni sürümle açılacak.";
+  else if (u.draining) html = "Güncelleme hazırlanıyor: açık bölmeler ALMS'nin sayım bloğu tamamlandıkça kapatılıyor (en fazla ~5 dk).";
+  else if ((u.status === "available" || u.status === "ready") && u.mode !== "otomatik")
+    html = `Yeni sürüm hazır: ${esc(u.latest)} (şu an ${esc(u.current)}) <button class="btn sm primary" id="u-install-banner">Güncelle</button>`;
+  b.hidden = !html; if (html && b.innerHTML !== html) b.innerHTML = html;
+}
+
+function renderUpdateCard() {
+  const u = S.update || {};
+  $("#u-version").textContent = "Sürüm " + (u.current || S.app.version);
+  const text = { checking: "denetleniyor…", uptodate: "güncel", available: `yeni sürüm var: ${u.latest}`,
+    downloading: `indiriliyor %${u.progress || 0}`, ready: `yeni sürüm indirildi: ${u.latest}`, installing: "kuruluyor…",
+    error: "hata: " + (u.error || ""), idle: "" }[u.status] || "";
+  $("#u-status").textContent = text + (u.checkedAt ? ` · son denetim ${new Date(u.checkedAt * 1000).toLocaleTimeString("tr-TR")}` : "");
+  $("#u-install").hidden = !(u.status === "available" || u.status === "ready");
+  if (document.activeElement !== $("#u-mode")) $("#u-mode").value = S.settings.updateMode || "otomatik";
+}
+
+function renderSettings() {
+  renderThemes();
+  renderUpdateCard();
+  const st = S.settings, sys = S.system, sl = $("#s-slots");
+  if (document.activeElement !== sl) { sl.max = st.maxSlots; sl.value = st.slotCount; }
+  $("#s-slots-val").textContent = sl.value;
+  $("#s-slots-suggest").textContent = `Önerileni kullan (${sys.suggested})`;
+  $("#s-sys").textContent = `Bu bilgisayar: ${sys.cores} çekirdek, ${(sys.totalMb / 1024).toFixed(1)} GB RAM (şu an ${(sys.availableMb / 1024).toFixed(1)} GB boş). Öneri: ${sys.suggested} ders. ${sys.reason}`;
+  for (const [id, key] of [["#s-autonext", "autoNext"], ["#s-autolive", "autoLive"], ["#s-show", "showWindows"]]) $(id).checked = !!st[key];
+  if (document.activeElement !== $("#s-margin")) $("#s-margin").value = st.marginPct;
+}
+
+async function saveSettings(body) {
+  try {
+    const r = await api("/api/settings", "POST", body);
+    toast(r.note || "Ayarlar kaydedildi."); await load();
+  } catch (e) { toast("Hata: " + e.message); await load(); }
+}
+
+const M = { courses: null, classId: null, items: [], sel: new Set(), loading: false, doneCount: -1, collapsed: new Set(), seen: new Set() };
+const mb = (b) => b >= 1e6 ? (b / 1e6).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
+
+function renderMaterialsSettings() {
+  const st = S.settings;
+  $("#m-dir").textContent = st.downloadDir;
+  if (document.activeElement !== $("#m-split")) $("#m-split").checked = !!st.splitWeeks;
+  if (document.activeElement !== $("#m-assign")) $("#m-assign").checked = !!st.includeAssignments;
+  $("#m-pick").disabled = !st.canPickFolder;
+  $("#m-pick").title = st.canPickFolder ? "" : "Sadece uygulama penceresinde";
+  if (!M.courses) loadCourses();
+}
+
+async function loadCourses() {
+  M.courses = [];
+  try {
+    M.courses = (await api("/api/materials")).courses;
+    $("#m-courses").innerHTML = M.courses.length ? `<button data-mcourse="ALL">Tüm dersler</button>` +
+      M.courses.map((c) => `<button data-mcourse="${esc(c.classId)}">${esc(c.title)}</button>`).join("")
+      : '<span class="muted">Ders yok.</span>';
+    markActiveCourse();
+  } catch (e) { M.courses = null; toast("Dersler alınamadı: " + e.message); }
+}
+
+async function loadMaterials(refresh = false) {
+  if (!M.classId) return;
+  M.loading = true;
+  if (!M.items.length) $("#m-list").innerHTML = '<span class="muted">Yükleniyor…</span>';
+  try {
+    M.items = (await api(`/api/materials?classId=${encodeURIComponent(M.classId)}${refresh ? "&refresh=1" : ""}`)).items;
+    const keys = new Set(M.items.map((i) => i.key));
+    for (const k of [...M.sel]) if (!keys.has(k)) M.sel.delete(k);
+    // Ilk gorulen gruplar kapali baslar (haftalar; Tum derslerde dersler de). Kullanicinin actiklari acik kalir.
+    for (const i of M.items) {
+      const groups = [gKey(i.courseTitle, i.weekName)];
+      if (M.classId === "ALL") groups.push(gKey(i.courseTitle));
+      for (const g of groups) if (!M.seen.has(g)) { M.seen.add(g); M.collapsed.add(g); }
+    }
+    renderMaterialList();
+  } catch (e) { $("#m-list").textContent = "Materyaller alınamadı: " + e.message; }
+  finally { M.loading = false; }
+}
+
+function jobChip(it) {
+  if (it.job === "downloading") return '<span class="chip blue">İniyor…</span>';
+  if (it.job === "queued") return '<span class="chip blue">Sırada</span>';
+  if (it.job === "error") return '<span class="chip bad">Hata</span>';
+  if (it.downloaded) return '<span class="chip ok">İndirildi ✓</span>';
+  return "";
+}
+
+function markActiveCourse() {
+  document.querySelectorAll("#m-courses button").forEach((b) => b.classList.toggle("on", b.dataset.mcourse === M.classId));
+  $("#m-list-card").hidden = !M.classId;
+}
+
+const gKey = (course, week) => week == null ? "c|" + course : "w|" + course + "|" + week;
+function groupItems(key) {
+  const [kind, course, week] = key.split("|");
+  return M.items.filter((i) => i.courseTitle === course && (kind === "c" || i.weekName === week));
+}
+function groupHead(cls, key, title, list) {
+  const visible = list.filter((i) => !($("#m-hide-done").checked && i.downloaded));
+  const allSel = visible.length > 0 && visible.every((i) => M.sel.has(i.key));
+  const done = list.filter((i) => i.downloaded).length;
+  const open = !M.collapsed.has(key);
+  return `<div class="grp ${cls}"><button class="tg" data-toggle="${esc(key)}" aria-label="${open ? "Kapat" : "Aç"}">${open ? "▾" : "▸"}</button>
+    <input type="checkbox" data-mgroup="${esc(key)}" ${allSel ? "checked" : ""}> <span>${esc(title)}</span>
+    <span class="cnt">${list.length} dosya · ${mb(list.reduce((a, i) => a + i.size, 0))}</span>
+    ${done ? `<span class="chip ok done">${done === list.length ? "Hepsi indirildi ✓" : done + " indirildi"}</span>` : ""}</div>`;
+}
+function fileRow(it, indent) {
+  return `<label class="file ${indent}"><input type="checkbox" data-mkey="${esc(it.key)}" ${M.sel.has(it.key) ? "checked" : ""}>
+    <div class="n"><b title="${esc(it.fileName)}">${esc(it.fileName)}</b><small>${esc(it.activityName)}${it.activityType === "Assignment" ? " · ödev" : ""}</small></div>
+    <span class="sz">${mb(it.size)}</span><span>${jobChip(it)}</span></label>`;
+}
+
+function renderMaterialList() {
+  if (!M.classId) return;
+  const hideDone = $("#m-hide-done").checked;
+  const items = M.items.filter((i) => !(hideDone && i.downloaded));
+  const all = M.classId === "ALL";
+  if (!items.length) {
+    $("#m-list").innerHTML = `<span class="muted">${M.items.length ? "Hepsi indirilmiş." : "İndirilebilir dosya yok."}</span>`;
+  } else {
+    const byCourse = {};
+    for (const it of items) ((byCourse[it.courseTitle] ||= {})[it.weekName] ||= []).push(it);
+    let html = "";
+    for (const [course, weeks] of Object.entries(byCourse)) {
+      const ck = gKey(course);
+      if (all) html += groupHead("course", ck, course, groupItems(ck));
+      if (all && M.collapsed.has(ck)) continue;
+      for (const [week, list] of Object.entries(weeks)) {
+        const wk = gKey(course, week);
+        html += groupHead("week", wk, week, groupItems(wk));
+        if (!M.collapsed.has(wk)) html += list.map((it) => fileRow(it, "indent")).join("");
+      }
+    }
+    $("#m-list").innerHTML = html;
+  }
+  const chosen = M.items.filter((i) => M.sel.has(i.key));
+  $("#m-sel-info").textContent = chosen.length ? `${chosen.length} dosya · ${mb(chosen.reduce((a, i) => a + i.size, 0))}` : "";
+  $("#m-download").disabled = !chosen.length;
+  $("#m-all").checked = items.length > 0 && items.every((i) => M.sel.has(i.key));
+}
+
+async function loadDownloads() {
+  if (view !== "materyaller") return;
+  try {
+    const d = await api("/api/downloads");
+    const c = d.counts || {};
+    $("#d-counts").textContent = Object.keys(c).length ?
+      `${c.done || 0} indi · ${c.skipped || 0} zaten vardı · ${(c.queued || 0) + (c.downloading || 0)} sürüyor · ${c.error || 0} hata` : "";
+    $("#d-list").innerHTML = d.jobs.map((j) => {
+      const p = j.total ? Math.min(100, 100 * j.bytes / j.total) : (j.status === "done" ? 100 : 0);
+      const label = { queued: "Sırada", downloading: Math.round(p) + "%", done: "İndi", skipped: "Zaten vardı", error: "Hata" }[j.status];
+      return `<div class="job"><div class="n"><b>${esc(j.fileName)}</b><small title="${esc(j.error || j.path)}">${esc(j.error || j.path)}</small></div>
+        <div><div class="bar"><i class="${j.status === "done" || j.status === "skipped" ? "ok" : ""}" style="width:${j.status === "skipped" ? 100 : p}%"></i></div>
+          <span class="muted small">${label}</span></div>
+        ${j.status === "done" || j.status === "skipped" ? `<button class="btn sm" data-reveal="${esc(j.path)}">Klasörde göster</button>` : "<span></span>"}</div>`;
+    }).join("") || '<span class="muted">Henüz indirme yok.</span>';
+    const finished = (c.done || 0) + (c.skipped || 0) + (c.error || 0);
+    if (finished !== M.doneCount) { M.doneCount = finished; if (M.classId && !M.loading) loadMaterials(); }
+  } catch (e) { /* sessiz */ }
+}
+
+document.addEventListener("change", (ev) => {
+  const t = ev.target;
+  if (t.dataset.mkey) { t.checked ? M.sel.add(t.dataset.mkey) : M.sel.delete(t.dataset.mkey); renderMaterialList(); }
+  else if (t.dataset.mgroup) {
+    const hideDone = $("#m-hide-done").checked;
+    for (const it of groupItems(t.dataset.mgroup).filter((i) => !(hideDone && i.downloaded))) t.checked ? M.sel.add(it.key) : M.sel.delete(it.key);
+    renderMaterialList();
+  }
+  else if (t.id === "m-all") {
+    const hideDone = $("#m-hide-done").checked;
+    for (const it of M.items.filter((i) => !(hideDone && i.downloaded))) t.checked ? M.sel.add(it.key) : M.sel.delete(it.key);
+    renderMaterialList();
+  }
+  else if (t.id === "m-hide-done") renderMaterialList();
+  else if (t.id === "m-split") saveSettings({ splitWeeks: t.checked }).then(() => loadMaterials());
+  else if (t.id === "m-assign") saveSettings({ includeAssignments: t.checked }).then(() => loadMaterials(true));
+});
+
+function accRow(x, login) {
+  const u = esc(x.username);
+  return `<div class="acc-row ${x.active ? "on" : ""}"><div class="avatar">${esc(ini(x.name || x.username))}</div>
+    <div><b>${esc(x.name || x.username)}</b><small>Öğrenci no ${u}</small></div>
+    <div class="acts">${login ? `<button class="btn sm primary" data-acc-switch="${u}">Giriş</button>`
+      : x.active ? '<span class="chip ok">Etkin</span>' : `<button class="btn sm" data-acc-switch="${u}"><svg class="ic"><use href="#i-gec"/></svg>Geç</button>`}
+      ${login ? "" : `<button class="btn sm danger" data-acc-remove="${u}" title="Hesabı kaldır"><svg class="ic"><use href="#i-cop"/></svg></button>`}</div></div>`;
+}
+function renderSavedAccounts() {
+  const accs = (S && S.accounts) || [], box = $("#l-saved");
+  box.hidden = !accs.length;
+  const html = accs.length ? '<p class="muted small" style="margin:0">Kayıtlı hesaplar</p>' + accs.map((x) => accRow(x, true)).join("") : "";
+  if (box.innerHTML !== html) box.innerHTML = html;
+}
+function renderAccount() {
+  const a = S.account, accs = S.accounts || [], open = Object.values(S.slots).filter((x) => x.active).length;
+  const hero = a.username ? `<div class="avatar">${esc(ini(a.fullName || a.username))}</div>
+    <div><h2>${esc(a.fullName || a.username)}</h2><span class="chip ok">Etkin hesap</span></div>
+    <div><button class="btn danger sm" id="logout-btn">Çıkış yap ve şifreyi sil</button></div>
+    <div class="meta" style="grid-column:2/4"><span>Öğrenci no <b>${esc(a.studentNo || a.username)}</b></span><span>Okul <b>Kapadokya Üniversitesi</b></span>
+      <span>Şifre <b>Windows Kimlik Bilgisi Yöneticisi'nde (şifreli)</b></span>
+      <span>Dersler <b>${S.summary.completed} / ${S.summary.total} tamamlandı</b></span><span>Açık bölme <b>${open}</b></span></div>`
+    : '<div class="acc-empty">Etkin hesap yok.</div>';
+  if ($("#acc-hero").innerHTML !== hero) $("#acc-hero").innerHTML = hero;
+  const list = accs.map((x) => accRow(x, false)).join("") || '<span class="muted">Kayıtlı hesap yok.</span>';
+  if ($("#acc-list").innerHTML !== list) $("#acc-list").innerHTML = list;
+  if (!$("#acc-add").hidden) {
+    const w = Object.values(S.slots).filter((x) => x.active).length;
+    $("#acc-warn").textContent = w ? `Şu an ${w} ders açık. Yeni hesaba geçince açık dersler hemen kapatılır, indirmeler iptal edilir.` : "Yeni hesap eklenince bu hesaba geçilir; eski hesap kayıtlı kalır.";
+  }
+}
+function showSwitching(on, text = "") {
+  let o = $("#switching");
+  if (!on) { if (o) o.remove(); return; }
+  if (!o) { o = document.createElement("div"); o.id = "switching"; o.className = "switching"; document.body.appendChild(o); }
+  o.innerHTML = `<div><span class="spinner"></span><span>${esc(text)}</span></div>`;
+}
+async function workSummary() {
+  const open = Object.values(S.slots).filter((x) => x.active).length;
+  let dl = 0;
+  try { const c = (await api("/api/downloads")).counts || {}; dl = (c.queued || 0) + (c.downloading || 0); } catch (e) { /* sessiz */ }
+  return [open ? `${open} açık ders` : "", dl ? `${dl} indirme` : ""].filter(Boolean).join(" ve ");
+}
+async function guardedAccountAction(text, fn) {
+  const w = await workSummary();
+  if (w && !(await confirmBox(`${w} var. ${text} Bunlar hemen durdurulur: açık dersler kapatılır, indirmeler iptal edilir. Devam edilsin mi?`, "Devam et", false))) return false;
+  showSwitching(true, "Hesap değiştiriliyor…");
+  try { await fn(); } finally { showSwitching(false); }
+  return true;
+}
+async function switchAccount(u) {
+  const wasLogin = !S.app.loggedIn;
+  if (wasLogin) { try { await api("/api/accounts/switch", "POST", { username: u }); location.hash = "#ozet"; toast("Giriş yapıldı. Dersler taranıyor…"); } catch (e) { const err = $("#l-err"); err.textContent = e.message; err.hidden = false; } return; }
+  const ok = await guardedAccountAction("Hesap değişiyor.", async () => {
+    const r = await api("/api/accounts/switch", "POST", { username: u });
+    toast(`Hesap değişti${r.closedLessons ? `; ${r.closedLessons} ders kapatıldı` : ""}${r.cancelledDownloads ? `, ${r.cancelledDownloads} indirme iptal edildi` : ""}.`);
+  });
+  if (ok) { M.courses = null; M.classId = null; M.items = []; }
+}
+async function removeAccount(u) {
+  const x = (S.accounts || []).find((a) => a.username === u);
+  const active = x && x.active;
+  if (!(await confirmBox(`${x && x.name ? x.name : u} hesabı kaldırılsın mı? Şifresi bu bilgisayardaki Windows kasasından silinir.${active ? " Etkin hesap olduğu için açık dersler kapanır ve indirmeler iptal edilir." : ""}`, "Hesabı kaldır"))) return;
+  if (active) await guardedAccountAction("Etkin hesap kaldırılıyor.", () => api("/api/accounts/remove", "POST", { username: u }));
+  else await api("/api/accounts/remove", "POST", { username: u });
+  toast("Hesap kaldırıldı.");
+}
+$("#acc-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const btn = $("#acc-save"), err = $("#acc-err"); err.hidden = true;
+  const body = { username: $("#acc-user").value.trim(), password: $("#acc-pass").value };
+  btn.disabled = true;
+  try {
+    const ok = await guardedAccountAction("Yeni hesaba geçiliyor.", async () => {
+      const r = await api("/api/login", "POST", body);
+      toast(`Hesap eklendi ve etkinleştirildi${r.closedLessons ? `; ${r.closedLessons} ders kapatıldı` : ""}.`);
+    });
+    if (ok) { $("#acc-form").reset(); $("#acc-add").hidden = true; M.courses = null; M.classId = null; M.items = []; }
+  } catch (e) { err.textContent = e.message; err.hidden = false; }
+  finally { btn.disabled = false; }
+  load();
+});
+document.querySelector(".side-foot").addEventListener("click", () => { location.hash = "#hesap"; });
+
+const MD = { list: [], catalog: [], sel: null, tab: "kurulu", dir: "" };
+async function loadModules() {
+  try {
+    const r = await api("/api/modules");
+    MD.list = r.modules; MD.catalog = r.catalog; MD.dir = r.extensionsDir;
+    if (!MD.sel || !MD.list.some((m) => m.id === MD.sel)) MD.sel = MD.list.length ? MD.list[0].id : null;
+    if (view === "moduller") renderModules();
+  } catch (e) { toast("Modüller alınamadı: " + e.message); }
+}
+const modChips = (m) => [
+  m.builtin ? '<span class="chip blue">Dahili</span>' : '<span class="chip">Harici</span>',
+  m.error ? '<span class="chip bad">Hata</span>' : !m.enabled ? '<span class="chip warn">Kapalı</span>' : m.restartNeeded ? '<span class="chip warn">Yeniden başlat</span>' : '<span class="chip ok">Çalışıyor</span>',
+].join(" ");
+function renderModules() {
+  document.querySelectorAll("[data-modtab]").forEach((b) => b.classList.toggle("on", b.dataset.modtab === MD.tab));
+  $("#mod-count").textContent = MD.list.length || "";
+  const q = $("#mod-q").value.trim().toLocaleLowerCase("tr");
+  let rows;
+  if (MD.tab === "kurulu") {
+    const list = MD.list.filter((m) => !q || (m.title + m.description + m.author).toLocaleLowerCase("tr").includes(q));
+    rows = list.map((m) => `<button class="mrow ${m.id === MD.sel ? "on" : ""} ${m.enabled ? "" : "off"}" data-modsel="${esc(m.id)}">
+      <div class="mtile">${modIcon(m)}</div><div><b>${esc(m.title)}</b><small>${esc(m.description || m.author || "Açıklama yok")}</small></div>
+      <span class="chip">v${esc(m.version)}</span></button>`).join("") ||
+      (MD.list.length ? '<span class="muted">Aramaya uyan modül yok.</span>' : '<span class="muted">Henüz modül kurulu değil. Sağ üstteki “Modül ekle” ile bir .zip paketi ekleyebilirsin.</span>');
+  } else {
+    rows = (MD.catalog.filter((c) => !q || (c.title + c.description).toLocaleLowerCase("tr").includes(q)).map((c) => `<div class="cat-card">
+      <div class="mtile"><svg class="ic"><use href="#i-modul"/></svg></div><div><b>${esc(c.title)}</b> <span class="chip warn">${esc(c.status)}</span>
+      <div class="muted small" style="margin-top:4px">${esc(c.description)}</div></div></div>`).join("")) || '<span class="muted">Şimdilik önerilen modül yok.</span>';
+    rows += '<p class="fine">Kendi modülünü yazmak için docs/moduller.md dosyasına bak. Modüller bu uygulamaya .zip paketi olarak eklenir.</p>';
+  }
+  if ($("#mod-rows").innerHTML !== rows) $("#mod-rows").innerHTML = rows;
+  const m = MD.list.find((x) => x.id === MD.sel);
+  const detail = m ? `<div class="md-head"><div class="mtile big">${modIcon(m)}</div>
+      <div><h2>${esc(m.title)}</h2><div class="sub"><span>v${esc(m.version)}</span>${m.author ? `<span>${esc(m.author)}</span>` : ""}${modChips(m)}</div></div></div>
+    <div class="md-acts">
+      ${m.hasPage ? `<button class="btn primary" data-modopen="${esc(m.id)}" ${m.running ? "" : "disabled"}><svg class="ic"><use href="#i-play"/></svg>Aç</button>` : ""}
+      <button class="btn" data-modtoggle="${esc(m.id)}" data-on="${m.enabled ? 0 : 1}">${m.enabled ? "Devre dışı bırak" : "Etkinleştir"}</button>
+      ${m.builtin ? "" : `<button class="btn danger" data-modremove="${esc(m.id)}"><svg class="ic"><use href="#i-cop"/></svg>Sil</button>`}</div>
+    <p class="md-desc">${esc(m.description || "Bu modül için açıklama yazılmamış.")}</p>
+    <div class="md-tabs"><div><h3>Bilgiler</h3><dl class="md-kv">
+        <dt>Kimlik</dt><dd>${esc(m.id)}</dd><dt>Sürüm</dt><dd>${esc(m.version)}</dd><dt>Yazar</dt><dd>${esc(m.author || "–")}</dd>
+        <dt>Kaynak</dt><dd>${m.builtin ? "Uygulamayla gelir" : "Sonradan eklendi"}</dd>
+        <dt>API uçları</dt><dd>${m.apiCount}</dd><dt>Sayfa</dt><dd>${m.hasPage ? "Var (sol menüde görünür)" : "Yok"}</dd>
+        ${m.homepage ? `<dt>Adres</dt><dd>${esc(m.homepage)}</dd>` : ""}<dt>Konum</dt><dd>${esc(m.path)}</dd></dl></div>
+      <div><h3>İzinler</h3>${m.permissions.length ? `<ul class="md-perms">${m.permissions.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : '<span class="muted">Modül bir izin belirtmemiş.</span>'}</div></div>
+    ${m.error ? `<div class="md-note">Modül yüklenemedi: ${esc(m.error)}</div>` : ""}
+    ${m.restartNeeded && !m.error ? '<div class="md-note">Değişikliğin etkinleşmesi için uygulamayı kapatıp yeniden aç.</div>' : ""}
+    <div class="md-note">Modüller uygulamayla aynı yetkiyle çalışır; ALMS oturumunu ve bilgisayarındaki dosyaları kullanabilir. Sadece güvendiğin kaynaklardan modül ekle.</div>`
+    : `<div class="mods-empty"><div class="mtile big"><svg class="ic"><use href="#i-modul"/></svg></div><b>${MD.list.length ? "Bir modül seç" : "Modül yok"}</b>
+       <span>${MD.list.length ? "Ayrıntılarını burada göreceksin." : "Modüller uygulamaya yeni bölümler ekler. “Modül ekle” ile .zip paketi yükle."}</span></div>`;
+  if ($("#mod-detail").innerHTML !== detail) $("#mod-detail").innerHTML = detail;
+}
+$("#mod-q").addEventListener("input", () => renderModules());
+$("#mod-file").addEventListener("change", async (ev) => {
+  const file = ev.target.files[0]; ev.target.value = "";
+  if (!file) return;
+  try {
+    const r = await fetch("/api/modules/inspect", { method: "POST", headers: { "X-App-Token": TOKEN, "Content-Type": "application/zip" }, body: file });
+    const js = await r.json().catch(() => ({}));
+    if (!r.ok || js.ok === false) throw new Error(js.error || "HTTP " + r.status);
+    const m = js.manifest;
+    $("#md-title").textContent = js.replaces ? "Modül güncellensin mi?" : "Modül kurulsun mu?";
+    $("#md-body").innerHTML = `<dl class="md-kv" style="margin-bottom:12px"><dt>Ad</dt><dd><b>${esc(m.title)}</b></dd><dt>Sürüm</dt><dd>${esc(m.version)}${js.replaces ? ` (şimdiki: ${esc(js.replaces.version)})` : ""}</dd>
+      <dt>Yazar</dt><dd>${esc(m.author || "–")}</dd><dt>Açıklama</dt><dd>${esc(m.description || "–")}</dd>
+      <dt>İzinler</dt><dd>${m.permissions.length ? m.permissions.map(esc).join(", ") : "belirtilmemiş"}</dd></dl>
+      ${js.warnings.map((w) => `<div class="md-note">${esc(w)}</div>`).join("")}
+      <div class="md-note">Modül uygulamayla aynı yetkiyle çalışır: ALMS oturumunu ve bilgisayarındaki dosyaları kullanabilir. Sadece güvendiğin kişiden aldığın modülü kur.</div>`;
+    const d = $("#mod-dialog");
+    d.onclose = async () => {
+      if (d.returnValue !== "yes") return;
+      try {
+        await api("/api/modules/install", "POST", { token: js.token });
+        toast("Modül kuruldu. Çalışması için uygulamayı kapatıp yeniden aç.", 6000);
+        MD.sel = m.id; MD.tab = "kurulu"; await loadModules();
+      } catch (e) { toast("Kurulamadı: " + e.message); }
+    };
+    d.showModal();
+  } catch (e) { toast("Paket kabul edilmedi: " + e.message, 6000); }
+});
+
+async function loadLogs() {
+  if (view !== "kayitlar") return;
+  try {
+    const js = await api(`/api/logs?lines=400&level=${$("#log-level").value}`);
+    const box = $("#logs"), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.innerHTML = js.lines.map((l) => `<div class="${l.includes(" ERROR ") ? "e" : l.includes(" WARNING ") ? "w" : l.includes(" DEBUG ") ? "d" : ""}">${esc(l)}</div>`).join("") || "Henüz kayıt yok.";
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  } catch (e) { $("#logs").textContent = "Kayıtlar alınamadı: " + e.message; }
+}
+
+function route() { view = (location.hash.replace("#", "") || "ozet"); if (S) render(); loadLogs(); loadDownloads(); if (view === "moduller") loadModules(); }
+window.addEventListener("hashchange", route);
+
+$("#login-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const btn = $("#l-btn"), err = $("#l-err");
+  btn.disabled = true; btn.textContent = "ALMS'ye bağlanılıyor…"; err.hidden = true;
+  try {
+    await api("/api/login", "POST", { username: $("#l-user").value.trim(), password: $("#l-pass").value });
+    $("#l-pass").value = ""; location.hash = "#ozet"; await load(); toast("Giriş başarılı. Dersler taranıyor…");
+  } catch (e) { err.textContent = e.message; err.hidden = false; }
+  finally { btn.disabled = false; btn.textContent = "Giriş yap"; }
+});
+
+document.addEventListener("click", async (ev) => {
+  const t = ev.target.closest("button"); if (!t) return;
+  try {
+    if (t.dataset.act === "fill") { const r = await api("/api/fill", "POST", {}); toast(`${r.opened.length} ders açıldı.`); }
+    else if (t.dataset.act === "close-all") {
+      const unsaved = Object.values(S.slots).reduce((a, s) => a + ((s.player || {}).unsavedSeconds || 0), 0);
+      if (await confirmBox(`Bütün bölmeler kapatılsın mı?${unsaved > 30 ? ` ALMS'nin henüz saymadığı toplam ${dur(unsaved)} kaybolacak.` : ""}`, "Hepsini kapat"))
+        await api("/api/close", "POST", { slot: 0 });
+    }
+    else if (t.dataset.act === "sync") { toast("Yüzdeler ALMS'den güncelleniyor…"); const r = await api("/api/sync", "POST", {}); toast(`${r.syncedCount} ders güncellendi.`); }
+    else if (t.dataset.act === "refresh") { await api("/api/refresh", "POST", {}); toast("Ders listesi yenilendi."); }
+    else if (t.dataset.close) {
+      const u = +t.dataset.unsaved;
+      if (u < 30 || await confirmBox(`Bölme ${t.dataset.close} kapatılsın mı? ALMS'nin henüz saymadığı ${dur(u)} kaybolacak (bir sonraki 5 dk 10 sn'lik blok ${dur(310 - u)} sonra tamamlanıyor).`))
+        await api("/api/close", "POST", { slot: +t.dataset.close });
+    }
+    else if (t.dataset.open) {
+      const sel = document.querySelector(`select[data-slotsel="${CSS.escape(t.dataset.open)}"]`);
+      t.disabled = true; await api("/api/open", "POST", { slot: +sel.value, activityId: t.dataset.open }); toast(`Bölme ${sel.value}'de açıldı.`);
+    }
+    else if (t.id === "s-slots-suggest") await saveSettings({ slotCount: S.system.suggested });
+    else if (t.dataset.mcourse) {
+      const same = M.classId === t.dataset.mcourse;
+      M.classId = same ? null : t.dataset.mcourse;  // secili derse tekrar basinca secim kalkar, liste kapanir
+      M.items = []; M.sel.clear(); M.collapsed.clear(); M.seen.clear();
+      markActiveCourse();
+      if (M.classId) await loadMaterials();
+    }
+    else if (t.dataset.toggle) {
+      M.collapsed.has(t.dataset.toggle) ? M.collapsed.delete(t.dataset.toggle) : M.collapsed.add(t.dataset.toggle);
+      renderMaterialList(); return;
+    }
+    else if (t.id === "m-expand") { M.collapsed.clear(); renderMaterialList(); return; }
+    else if (t.id === "m-collapse") {
+      for (const i of M.items) { if (M.classId === "ALL") M.collapsed.add(gKey(i.courseTitle)); M.collapsed.add(gKey(i.courseTitle, i.weekName)); }
+      renderMaterialList(); return;
+    }
+    else if (t.id === "m-everything") {
+      t.disabled = true; toast("Bütün derslerin materyalleri listeleniyor…");
+      const items = (await api("/api/materials?classId=ALL")).items, todo = items.filter((i) => !i.downloaded);
+      t.disabled = false;
+      if (!todo.length) { toast("Bütün materyaller zaten indirilmiş."); return; }
+      const courses = new Set(todo.map((i) => i.courseTitle)).size;
+      if (await confirmBox(`${courses} dersten ${todo.length} dosya (${mb(todo.reduce((a, i) => a + i.size, 0))}) indirilsin mi? Zaten inmiş ${items.length - todo.length} dosya atlanacak. Klasör: ${S.settings.downloadDir}`, "İndir", false)) {
+        const r = await api("/api/download", "POST", { classId: "ALL", all: true });
+        toast(`${r.added} dosya indirme sırasına eklendi.`); loadDownloads();
+      }
+    }
+    else if (t.id === "m-refresh") { M.courses = null; await loadCourses(); await loadMaterials(true); }
+    else if (t.id === "m-download") {
+      const r = await api("/api/download", "POST", { classId: M.classId, keys: [...M.sel] });
+      toast(r.added ? `${r.added} dosya indirme sırasına eklendi.` : "Seçilenler zaten sırada."); M.sel.clear(); renderMaterialList(); loadDownloads();
+    }
+    else if (t.id === "m-open") await api("/api/open-folder", "POST", {});
+    else if (t.dataset.reveal) await api("/api/open-folder", "POST", { path: t.dataset.reveal });
+    else if (t.id === "m-pick") {
+      const r = await api("/api/pick-folder", "POST", {});
+      if (r.path) { await saveSettings({ downloadDir: r.path }); loadMaterials(); }
+    }
+    else if (t.id === "m-preset-app") { await saveSettings({ downloadDir: S.settings.folderPresets.app }); loadMaterials(); }
+    else if (t.id === "m-preset-win") { await saveSettings({ downloadDir: S.settings.folderPresets.windows }); loadMaterials(); }
+    else if (t.id === "d-clear") { await api("/api/downloads/clear", "POST", {}); loadDownloads(); }
+    else if (t.id === "u-check") { toast("Güncelleme denetleniyor…"); const r = await api("/api/update/check", "POST", {}); toast(r.available ? `Yeni sürüm var: ${r.latest}` : (r.status === "error" ? "Denetlenemedi: " + r.error : "Uygulama güncel.")); }
+    else if (t.id === "u-install" || t.id === "u-install-banner") {
+      const unsaved = Object.values(S.slots).reduce((a, s) => a + ((s.player || {}).unsavedSeconds || 0), 0);
+      if (await confirmBox(`Güncelleme indirilip kurulsun mu? Uygulama kapanıp yeni sürümle açılacak.${unsaved > 30 ? ` Açık bölmelerde ALMS'nin henüz saymadığı ${dur(unsaved)} kaybolacak (beklemek istersen "Otomatik" modu bölmeleri sayım bloğu sonunda kapatır).` : ""}`, "Güncelle", false)) {
+        await api("/api/update/install", "POST", {}); toast("Güncelleme hazırlanıyor…");
+      }
+    }
+    else if (t.id === "s-reset") {
+      if (await confirmBox("Ayarlar varsayılana dönsün mü? (Tema, indirme klasörü ve aynı anda izlenecek ders sayısı korunur.)", "Varsayılana dön", false))
+        await saveSettings({ resetDefaults: true });
+    }
+    else if (t.dataset.accSwitch) await switchAccount(t.dataset.accSwitch);
+    else if (t.dataset.accRemove) await removeAccount(t.dataset.accRemove);
+    else if (t.id === "acc-add-btn") { $("#acc-add").hidden = !$("#acc-add").hidden; if (!$("#acc-add").hidden) { renderAccount(); $("#acc-user").focus(); } }
+    else if (t.id === "acc-cancel") { $("#acc-add").hidden = true; $("#acc-err").hidden = true; $("#acc-form").reset(); }
+    else if (t.dataset.modtab) { MD.tab = t.dataset.modtab; renderModules(); return; }
+    else if (t.dataset.modsel) { MD.sel = t.dataset.modsel; renderModules(); return; }
+    else if (t.id === "mod-add") { $("#mod-file").click(); return; }
+    else if (t.dataset.modopen) { location.hash = "#m-" + t.dataset.modopen; return; }
+    else if (t.dataset.modtoggle) {
+      const on = t.dataset.on === "1";
+      const r = await api("/api/modules/enabled", "POST", { id: t.dataset.modtoggle, enabled: on });
+      toast(on ? (r.module.running ? "Modül etkinleştirildi." : "Etkinleştirildi; çalışması için uygulamayı kapatıp yeniden aç.") : "Modül devre dışı bırakıldı.");
+      await loadModules();
+    }
+    else if (t.dataset.modremove) {
+      const m = MD.list.find((x) => x.id === t.dataset.modremove);
+      if (await confirmBox(`'${m ? m.title : t.dataset.modremove}' modülü silinsin mi? Modülün dosyaları ve kaydettiği veriler silinir.`, "Modülü sil")) {
+        await api("/api/modules/remove", "POST", { id: t.dataset.modremove, deleteData: true }); toast("Modül silindi."); MD.sel = null; await loadModules();
+      }
+    }    else if (t.dataset.themePick) { applyTheme(t.dataset.themePick); renderThemes(); await saveSettings({ theme: t.dataset.themePick }); }
+    else if (t.id === "logout-btn") await removeAccount(S.account.username);
+    else if (t.parentElement && t.parentElement.id === "lesson-filter") {
+      lessonFilter = t.dataset.f; document.querySelectorAll("#lesson-filter button").forEach((b) => b.classList.toggle("on", b === t));
+    }
+  } catch (e) { toast("Hata: " + e.message); }
+  load();
+});
+
+$("#lesson-q").addEventListener("input", () => S && renderLessons());
+$("#s-slots").addEventListener("input", (e) => $("#s-slots-val").textContent = e.target.value);
+$("#s-slots").addEventListener("change", (e) => saveSettings({ slotCount: +e.target.value }));
+$("#s-autonext").addEventListener("change", (e) => saveSettings({ autoNext: e.target.checked }));
+$("#s-autolive").addEventListener("change", (e) => saveSettings({ autoLive: e.target.checked }));
+$("#s-show").addEventListener("change", (e) => saveSettings({ showWindows: e.target.checked }));
+$("#s-margin").addEventListener("change", (e) => saveSettings({ marginPct: +e.target.value }));
+$("#log-level").addEventListener("change", loadLogs);
+$("#u-mode").addEventListener("change", (e) => saveSettings({ updateMode: e.target.value }));
+
+route();
+load();
+setInterval(load, 3000);
+setInterval(loadDownloads, 1500);
+setInterval(() => { if ($("#log-auto").checked) loadLogs(); }, 4000);

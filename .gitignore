@@ -23,3 +23,13 @@ __pycache__/
 *.pyc
 venv/
 .venv/
+
+# Kullanicinin indirdigi ders materyalleri (uygulamanin varsayilan indirme klasoru)
+İndirilenler/
+*.part
+
+# Paketleme ciktilari (packaging/build.py uretir)
+packaging/app.ico
+packaging/version_info.txt
+build/
+dist/

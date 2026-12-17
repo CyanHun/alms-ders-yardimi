@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cyan Ders Yardımcısı</title>
+<link rel="icon" href="/ui/marka/cyan-logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/ui/app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="orbit-g" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#67e8f9"/><stop offset=".45" stop-color="#22d3ee"/><stop offset="1" stop-color="#06b6d4"/></linearGradient>
+    <linearGradient id="cyan-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#67e8f9"/><stop offset="1" stop-color="#0891b2"/></linearGradient>
+  </defs>
+  <symbol id="i-logo" viewBox="10 10 80 80"><path d="M68.69,29.93 A30,30 0 1,0 68.69,70.07" fill="none" stroke="url(#orbit-g)" stroke-width="7.5" stroke-linecap="round"/><path fill="#f0fdff" d="M79.4,41.5 C80.76,48.64 80.76,48.64 87.9,50 C80.76,51.36 80.76,51.36 79.4,58.5 C78.04,51.36 78.04,51.36 70.9,50 C78.04,48.64 78.04,48.64 79.4,41.5Z"/></symbol>
+  <symbol id="i-ozet" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>
+  <symbol id="i-bolme" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M10 7.5l4.5 2.5-4.5 2.5z"/></symbol>
+  <symbol id="i-ders" viewBox="0 0 24 24"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></symbol>
+  <symbol id="i-materyal" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/><path d="M12 10v6M9 13l3 3 3-3"/></symbol>
+  <symbol id="i-kayit" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></symbol>
+  <symbol id="i-ayar" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+  <symbol id="i-hesap" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+  <symbol id="i-yenile" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-indir" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-sims" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9z"/></symbol>
+  <symbol id="i-kilit" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-modul" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 12l-6.1 3.2L12 21l-1.9-5.8L4 12l6.1-3.2z"/></symbol>
+  <symbol id="i-arti" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-cop" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6"/></symbol>
+  <symbol id="i-gec" viewBox="0 0 24 24"><path d="M7 7h13l-3-3M17 17H4l3 3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+  <symbol id="i-klasor" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol>
+  <symbol id="i-tema" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></symbol>
+</svg>
+
+<section id="login-view" class="login-wrap" hidden>
+  <form class="login-card" id="login-form" autocomplete="off">
+    <div class="brand big-brand"><svg class="logo"><use href="#i-logo"/></svg><div><b>Cyan</b><span>Ders Yardımcısı</span></div></div>
+    <h2 class="login-title">Hoş geldin</h2>
+    <div id="l-saved" class="saved-accs" hidden></div>
+    <p class="muted">Kapadokya Üniversitesi uzaktan eğitim (ALMS) hesabınla giriş yap.</p>
+    <label for="l-user">Öğrenci numarası</label>
+    <input id="l-user" inputmode="numeric" autocomplete="username" required>
+    <label for="l-pass">Şifre</label>
+    <input id="l-pass" type="password" autocomplete="current-password" required>
+    <div class="err" id="l-err" hidden></div>
+    <button class="btn primary wide" id="l-btn" type="submit">Giriş yap</button>
+    <p class="fine"><svg class="ic"><use href="#i-kilit"/></svg> Şifren bu bilgisayarda Windows Kimlik Bilgisi Yöneticisi'nde şifreli saklanır ve sadece ALMS'ye gönderilir.</p>
+  </form>
+</section>
+
+<div id="app-view" class="app" hidden>
+  <nav class="side">
+    <div class="brand"><svg class="logo"><use href="#i-logo"/></svg><div><b>Cyan</b><span>Ders Yardımcısı</span></div></div>
+    <div class="nav-group">İzleme</div>
+    <a href="#ozet" data-view="ozet" class="nav"><svg class="ic"><use href="#i-ozet"/></svg>Özet</a>
+    <a href="#bolmeler" data-view="bolmeler" class="nav"><svg class="ic"><use href="#i-bolme"/></svg>Bölmeler <span class="pill" id="nav-slots"></span></a>
+    <a href="#dersler" data-view="dersler" class="nav"><svg class="ic"><use href="#i-ders"/></svg>Dersler <span class="pill" id="nav-todo"></span></a>
+    <div class="nav-group">Araçlar</div>
+    <a href="#materyaller" data-view="materyaller" class="nav"><svg class="ic"><use href="#i-materyal"/></svg>Materyaller</a>
+    <a href="#moduller" data-view="moduller" class="nav"><svg class="ic"><use href="#i-modul"/></svg>Modüller <span class="pill" id="nav-mods"></span></a>
+    <div id="nav-modules"></div>
+    <div class="nav-bottom">
+      <a href="#ayarlar" data-view="ayarlar" class="nav"><svg class="ic"><use href="#i-ayar"/></svg>Ayarlar</a>
+      <a href="#hesap" data-view="hesap" class="nav"><svg class="ic"><use href="#i-hesap"/></svg>Hesap</a>
+      <a href="#kayitlar" data-view="kayitlar" class="nav"><svg class="ic"><use href="#i-kayit"/></svg>Kayıtlar</a>
+      <div class="side-foot">
+        <div class="avatar" id="who-avatar">–</div>
+        <div class="who"><b id="who-name">—</b><span id="who-no" class="muted"></span></div>
+        <div class="status"><span class="dot" id="run-dot"></span><span id="run-text">Hazırlanıyor</span><span class="muted small" id="app-ver"></span></div>
+      </div>
+    </div>
+  </nav>
+
+  <main class="main">
+    <div class="banner warn" id="demo-banner" hidden>DEMO modu: sahte verilerle çalışıyor, ALMS'ye bağlanılmıyor.</div>
+    <div class="banner err" id="login-banner" hidden></div>
+    <div class="banner info" id="loading-banner" hidden><span class="spinner"></span>ALMS'ye bağlanılıyor, dersler yükleniyor…</div>
+    <div class="banner info" id="update-banner" hidden></div>
+    <div class="toast" id="toast" hidden></div>
+
+    <section data-page="ozet">
+      <header class="page-head"><h1>Özet</h1>
+        <div class="actions"><button class="btn" data-act="sync"><svg class="ic"><use href="#i-yenile"/></svg>Yüzdeleri güncelle</button></div></header>
+      <div class="kpis">
+        <div class="kpi"><span>Toplam ders</span><b id="k-total">–</b></div>
+        <div class="kpi ok"><span>Tamamlanan</span><b id="k-done">–</b></div>
+        <div class="kpi warn"><span>İzlenecek</span><b id="k-todo">–</b></div>
+        <div class="kpi"><span>Açık bölme</span><b id="k-slots">–</b></div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h2>Sıradaki canlı ders</h2>
+          <div id="next-live" class="muted">Planlanmış canlı ders yok.</div>
+        </div>
+        <div class="card">
+          <h2>Otomasyon</h2>
+          <ul class="checks" id="auto-summary"></ul>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Ders bazında ilerleme</h2>
+        <div id="course-progress"></div>
+      </div>
+    </section>
+
+    <section data-page="bolmeler" hidden>
+      <header class="page-head"><h1>Bölmeler</h1>
+        <div class="actions">
+          <button class="btn primary" data-act="fill"><svg class="ic"><use href="#i-sims"/></svg>Boş bölmeleri doldur</button>
+          <button class="btn danger" data-act="close-all">Tümünü kapat</button>
+        </div></header>
+      <p class="muted small">ALMS izlemeyi 5 dk 10 sn'lik tam bloklarla sayar; bir bölmeyi kapatınca o bloğun yarım kalan kısmı sayılmaz.</p>
+      <div class="slots" id="slots"></div>
+    </section>
+
+    <section data-page="dersler" hidden>
+      <header class="page-head"><h1>Dersler</h1>
+        <div class="actions"><button class="btn" data-act="refresh"><svg class="ic"><use href="#i-yenile"/></svg>Listeyi yenile</button></div></header>
+      <div class="filters">
+        <div class="seg" id="lesson-filter">
+          <button data-f="todo" class="on">Eksik</button><button data-f="upcoming">Yaklaşan</button>
+          <button data-f="done">Tamamlanan</button><button data-f="all">Tümü</button>
+        </div>
+        <input id="lesson-q" type="search" placeholder="Ders ya da hafta ara…">
+      </div>
+      <div id="lessons"></div>
+    </section>
+
+    <section data-page="materyaller" hidden>
+      <header class="page-head"><h1>Materyaller</h1>
+        <div class="actions">
+          <button class="btn" id="m-refresh"><svg class="ic"><use href="#i-yenile"/></svg>Listeyi yenile</button>
+          <button class="btn primary" id="m-everything"><svg class="ic"><use href="#i-indir"/></svg>Tüm derslerin tüm materyallerini indir</button>
+        </div></header>
+      <div class="card">
+        <h2>İndirme klasörü</h2>
+        <div class="row"><code class="path" id="m-dir">–</code></div>
+        <div class="row">
+          <button class="btn sm" id="m-open"><svg class="ic"><use href="#i-klasor"/></svg>Klasörü aç</button>
+          <button class="btn sm" id="m-pick">Değiştir…</button>
+          <button class="btn sm" id="m-preset-app">Uygulama klasörü</button>
+          <button class="btn sm" id="m-preset-win">Windows İndirilenler</button>
+        </div>
+        <label class="switch"><input type="checkbox" id="m-split"><span></span>
+          <div><b>Haftalara ayır</b><small>Açıksa: Ders / 3. Hafta / dosya. Kapalıysa: Ders / dosya.</small></div></label>
+        <label class="switch"><input type="checkbox" id="m-assign"><span></span>
+          <div><b>Ödev dosyalarını da göster</b><small>Ödev etkinliklerindeki dosyalar (çoğunlukla kendi yüklediklerin).</small></div></label>
+        <p class="muted small">Uygulama kendi kendine hiçbir şey indirmez; sadece seçtiğin dosyalar iner. Aynı dosya zaten varsa atlanır.</p>
+      </div>
+      <div class="filters"><div class="seg wrap" id="m-courses"></div></div>
+      <div class="card" id="m-list-card" hidden>
+        <div class="row m-bar">
+          <label class="inline"><input type="checkbox" id="m-all"> Tümünü seç</label>
+          <label class="inline"><input type="checkbox" id="m-hide-done"> İndirilmişleri gizle</label>
+          <button class="btn sm" id="m-expand">Hepsini aç</button>
+          <button class="btn sm" id="m-collapse">Hepsini kapat</button>
+          <span class="muted" id="m-sel-info"></span>
+          <button class="btn primary" id="m-download" disabled><svg class="ic"><use href="#i-indir"/></svg>Seçilenleri indir</button>
+        </div>
+        <div id="m-list" class="muted">Bir ders seç.</div>
+      </div>
+      <div class="card">
+        <div class="row"><h2 style="margin:0">İndirmeler</h2><span class="muted small" id="d-counts"></span>
+          <button class="btn sm" id="d-clear" style="margin-left:auto">Bitenleri temizle</button></div>
+        <div id="d-list" class="muted">Henüz indirme yok.</div>
+      </div>
+    </section>
+
+    <section data-page="modul" hidden class="module-page">
+      <iframe id="module-frame" title="Modül"></iframe>
+    </section>
+
+    <section data-page="kayitlar" hidden>
+      <header class="page-head"><h1>Kayıtlar</h1>
+        <div class="actions">
+          <select id="log-level"><option value="info">Önemli olanlar</option><option value="all">Hepsi</option>
+            <option value="error">Uyarı / hata</option></select>
+          <label class="inline"><input type="checkbox" id="log-auto" checked> Canlı</label>
+        </div></header>
+      <pre class="logs" id="logs">Yükleniyor…</pre>
+    </section>
+
+    <section data-page="ayarlar" hidden>
+      <header class="page-head"><h1>Ayarlar</h1></header>
+      <div class="card">
+        <h2><svg class="ic"><use href="#i-tema"/></svg>Görünüm</h2>
+        <div class="themes" id="themes"></div>
+      </div>
+      <div class="card">
+        <h2>Aynı anda kaç ders?</h2>
+        <div class="row">
+          <input type="range" id="s-slots" min="1" max="8" step="1">
+          <b class="big" id="s-slots-val">–</b>
+          <button class="btn" id="s-slots-suggest">Önerileni kullan</button>
+        </div>
+        <p class="muted" id="s-sys"></p>
+      </div>
+      <div class="card">
+        <h2>İzleme</h2>
+        <label class="switch"><input type="checkbox" id="s-autonext"><span></span>
+          <div><b>7/24 otomatik</b><small>Boş bölmeleri eksik derslerle doldur, biten dersin yerine sıradakini aç.</small></div></label>
+        <label class="switch"><input type="checkbox" id="s-autolive"><span></span>
+          <div><b>Canlı derse otomatik gir</b><small>Ders saati gelince (2 dk önce) ya da ALMS canlı listesinde görününce.</small></div></label>
+        <label class="switch"><input type="checkbox" id="s-show"><span></span>
+          <div><b>Ders pencerelerini göster</b><small>Kapalıyken dersler görünmeden oynar (ALMS'de sayıldığı doğrulandı).</small></div></label>
+        <div class="setting-block">
+          <div class="row"><label for="s-margin"><b>Ders yüzdesi payı</b></label>
+            <input type="number" id="s-margin" min="0" max="30" step="1" class="num"> <span>%</span>
+            <span class="rec">Önerilen: 0</span></div>
+          <p class="muted small">Her dersin tamamlanma yüzdesi dersin kendi kriterine göre ALMS'den alınır (örneğin %70). Buraya yazdığın sayı bu hedefin <b>üstüne eklenir</b>: hedef = dersin kriteri + bu pay.</p>
+          <ul class="explain">
+            <li><b>0 (önerilen):</b> Ders, ALMS'in gösterdiği yüzde dersin kriterine ulaştığı anda tamamlanmış sayılır ve sıradaki derse geçilir. En az izleme süresi harcanır.</li>
+            <li><b>10 yazarsan:</b> kriteri %70 olan ders %80'e kadar izlenir. Kriterin tam sınırında kalmak istemiyorsan ek güvence olur ama her ders için yaklaşık %10 daha fazla izleme süresi gerekir.</li>
+            <li><b>30 (en fazla):</b> hedef kriterden %30 yüksek olur; çoğu ders için fazlasıyla yüksektir ve süre çok uzar.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Güncellemeler</h2>
+        <p><b id="u-version">–</b> <span class="muted" id="u-status"></span></p>
+        <div class="row">
+          <label for="u-mode"><b>Güncelleme</b></label>
+          <select id="u-mode">
+            <option value="otomatik">Otomatik (indir ve kur)</option>
+            <option value="bildir">Sadece haber ver</option>
+            <option value="kapali">Kapalı</option>
+          </select>
+          <button class="btn" id="u-check">Şimdi denetle</button>
+          <button class="btn primary" id="u-install" hidden>Şimdi güncelle</button>
+        </div>
+        <p class="muted small">Otomatik modda ders izlenirken güncelleme izlemeyi bozmaz: açık bölmeler ALMS'nin 5 dk 10 sn'lik sayım bloğu tamamlanınca kapatılır, sonra kurulur. İndirilen dosyanın SHA-256 parmak izi doğrulanmadan hiçbir şey kurulmaz.</p>
+      </div>
+      <div class="card">
+        <h2>Varsayılanlar</h2>
+        <p class="muted small">7/24 otomatik izleme açık, canlı derse otomatik giriş açık, ders pencereleri gizli, güncelleme otomatik, materyaller haftalara ayrılır, ödev dosyaları dahil, ders yüzdesi payı 0.</p>
+        <button class="btn" id="s-reset"><svg class="ic"><use href="#i-yenile"/></svg>Varsayılan ayarlara dön</button>
+      </div>
+    </section>
+
+    <section data-page="hesap" hidden>
+      <header class="page-head"><h1>Hesap</h1>
+        <div class="actions"><button class="btn primary" id="acc-add-btn"><svg class="ic"><use href="#i-arti"/></svg>Hesap ekle</button></div></header>
+      <div class="card acc-hero" id="acc-hero"></div>
+      <div class="card" id="acc-add" hidden>
+        <h2><svg class="ic"><use href="#i-arti"/></svg>Yeni hesap ekle</h2>
+        <form id="acc-form" autocomplete="off" class="acc-form">
+          <div><label for="acc-user">Öğrenci numarası</label><input id="acc-user" inputmode="numeric" required></div>
+          <div><label for="acc-pass">Şifre</label><input id="acc-pass" type="password" required></div>
+          <div class="err" id="acc-err" hidden></div>
+          <p class="muted small" id="acc-warn"></p>
+          <div class="row"><button class="btn primary" id="acc-save" type="submit">Ekle ve bu hesaba geç</button>
+            <button class="btn" type="button" id="acc-cancel">Vazgeç</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Kayıtlı hesaplar</h2>
+        <div id="acc-list"></div>
+        <p class="fine">Şifreler bu bilgisayarda Windows Kimlik Bilgisi Yöneticisi'nde şifreli saklanır. Hesap değiştirdiğinde eski hesabın açık dersleri kapatılır ve indirmeleri iptal edilir.</p>
+      </div>
+    </section>
+
+    <section data-page="moduller" hidden>
+      <header class="page-head"><h1>Modüller</h1>
+        <div class="actions"><input type="file" id="mod-file" accept=".zip" hidden>
+          <button class="btn primary" id="mod-add"><svg class="ic"><use href="#i-arti"/></svg>Modül ekle</button></div></header>
+      <div class="mods">
+        <div class="card mods-side">
+          <div class="seg"><button data-modtab="kurulu" class="on">Kurulu <span id="mod-count"></span></button><button data-modtab="kesfet">Keşfet</button></div>
+          <input id="mod-q" placeholder="Modül ara…">
+          <div id="mod-rows"></div>
+        </div>
+        <div class="card mods-detail" id="mod-detail"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="confirm"><form method="dialog" class="dlg">
+  <p id="confirm-text"></p>
+  <div class="actions"><button value="no" class="btn">Vazgeç</button><button value="yes" class="btn danger" id="confirm-yes">Kapat</button></div>
+</form></dialog>
+
+<dialog id="mod-dialog"><form method="dialog" class="dlg">
+  <h2 id="md-title">Modül kurulsun mu?</h2>
+  <div id="md-body"></div>
+  <div class="actions"><button value="no" class="btn">Vazgeç</button><button value="yes" class="btn primary" id="md-yes">Kur</button></div>
+</form></dialog>
+
+<script src="/ui/app.js"></script>
+</body>
+</html>

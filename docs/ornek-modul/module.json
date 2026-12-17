@@ -1,0 +1,9 @@
+{
+  "id": "ornek-sayac",
+  "title": "Örnek Sayaç",
+  "version": "1.0.0",
+  "author": "Cyanhun",
+  "description": "Modül yazmak isteyenler için şablon: bir sayaç, kendi API ucu ve kendi sayfası var. Modül ekleme ve silme akışını denemek için kullanılabilir.",
+  "icon": "🧩",
+  "permissions": ["ALMS hesabının adını okur", "Kendi ayar dosyasına yazar"]
+}
