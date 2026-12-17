@@ -9,6 +9,7 @@ Guvenlik:
 """
 import asyncio
 import hmac
+import json
 import logging
 import os
 import re
@@ -122,6 +123,7 @@ class AppServer:
         r.add_post("/api/sync", self.sync)
         r.add_post("/api/refresh", self.refresh)
         r.add_post("/api/settings", self.settings)
+        r.add_post("/api/windows/apply", self.windows_apply)
         r.add_get("/api/logs", self.logs)
         r.add_get("/api/materials", self.materials)
         r.add_post("/api/download", self.download)
@@ -133,6 +135,8 @@ class AppServer:
         r.add_post("/api/update/check", self.update_check)
         r.add_post("/api/update/install", self.update_install)
         r.add_get("/api/modules", self.modules_list)
+        r.add_get("/api/modules/{mid}/settings", self.module_settings_get)
+        r.add_post("/api/modules/{mid}/settings", self.module_settings_set)
         r.add_post("/api/modules/enabled", self.module_enabled)
         r.add_post("/api/modules/inspect", self.module_inspect)
         r.add_post("/api/modules/install", self.module_install)
@@ -331,6 +335,7 @@ class AppServer:
     async def settings(self, request: web.Request):
         body = await request.json()
         note = None
+        restart_needed = False
         if body.pop("resetDefaults", False):  # tema, indirme klasoru ve bolme sayisi korunur
             body.update(showWindows=False, splitWeeks=True, includeAssignments=True, updateMode="otomatik",
                         autoNext=True, autoLive=True, marginPct=0)
@@ -366,7 +371,8 @@ class AppServer:
             if hasattr(player, "headless") and player.headless == self.show_windows:
                 player.headless = not self.show_windows
                 if any(i["active"] for i in self.engine.slots_public().values()):
-                    note = "Pencere ayarı, açık bölmeler kapanıp yeniden açıldığında uygulanacak."
+                    note = "Pencere ayarı için açık derslerin yeniden açılması gerekiyor."
+                    restart_needed = True
                 elif getattr(player, "browser", None):
                     await player.shutdown()  # sonraki derste yeni ayarla acilir
         settings = await self.engine.update_settings(body)
@@ -376,7 +382,18 @@ class AppServer:
         keep["disabledModules"] = sorted(self.disabled_modules)
         all_settings = {**self.storage.load_settings(), **keep}
         self.storage.save_settings({k: v for k, v in all_settings.items() if k != "maxSlots"})
-        return web.json_response({"ok": True, "settings": {**settings, **extra}, "note": note})
+        return web.json_response({"ok": True, "settings": {**settings, **extra}, "note": note,
+                                  "restartNeeded": restart_needed})
+
+    async def windows_apply(self, request: web.Request):
+        """Pencere modu degisince acik dersleri kapatir (son veri gonderilir), tarayiciyi yeni modda yeniden acar."""
+        eng, player = self.engine, self.engine.player
+        closed = await eng.close_all_slots()
+        if hasattr(player, "shutdown"):
+            await player.shutdown()
+        log.info(f"Pencere modu uygulandi ({'gorunur' if self.show_windows else 'gizli'}): {closed} ders yeniden acilacak")
+        asyncio.create_task(eng.auto_fill())
+        return web.json_response({"ok": True, "closedLessons": closed})
 
     async def _update_loop(self) -> None:
         await asyncio.sleep(60)  # acilisi yavaslatmasin
@@ -448,8 +465,13 @@ class AppServer:
     def modules_public(self) -> List[Dict[str, Any]]:
         """Sol menude gosterilecek modul girisleri (sadece acik ve calisan moduller)."""
         from . import modules as mods
-        return [{"id": m.id, "title": m.title, "icon": m.icon} for m in mods.loaded()
-                if m.loaded and m.id not in self.disabled_modules and m.ui_dir]
+        return [{"id": m.id, "title": m.title, "icon": m.icon, "iconUrl": self._icon_url(m), "accent": m.accent,
+                 "hasSettings": bool(m.settings), "version": m.version}
+                for m in mods.loaded() if m.loaded and m.id not in self.disabled_modules and m.ui_dir]
+
+    @staticmethod
+    def _icon_url(m) -> str:
+        return f"/modules/{m.id}/{m.icon}" if (m.icon.lower().endswith(paket.IMAGE_EXT) and m.ui_dir) else ""
 
     def _module_detail(self, m) -> Dict[str, Any]:
         enabled = m.id not in self.disabled_modules
@@ -457,7 +479,8 @@ class AppServer:
                 "description": m.description, "permissions": m.permissions, "homepage": m.homepage,
                 "builtin": m.builtin, "enabled": enabled, "running": bool(m.loaded and enabled),
                 "restartNeeded": m.pending or (enabled and not m.loaded and not m.error), "hasPage": bool(m.ui_dir),
-                "apiCount": len(m.routes), "path": m.path, "error": m.error}
+                "apiCount": len(m.routes), "path": m.path, "error": m.error, "iconUrl": self._icon_url(m),
+                "accent": m.accent, "license": m.license, "credits": m.credits, "hasSettings": bool(m.settings)}
 
     async def modules_list(self, request: web.Request):
         from . import modules as mods
@@ -468,6 +491,52 @@ class AppServer:
 
     async def _save_disabled(self) -> None:
         self.storage.save_settings({**self.storage.load_settings(), "disabledModules": sorted(self.disabled_modules)})
+
+    def _settings_view(self, m) -> Dict[str, Any]:
+        saved = {}
+        try:
+            with open(os.path.join(self.storage.folder, "modules", m.id, "config.json"), encoding="utf-8") as f:
+                saved = json.load(f)
+        except Exception:
+            pass
+        values = {f["key"]: saved.get(f["key"], f.get("default")) for f in m.settings if f["type"] != "secret"}
+        secrets = {f["key"]: bool(self.storage.get_module_secret(m.id, f["key"])) for f in m.settings if f["type"] == "secret"}
+        return {"ok": True, "schema": m.settings, "values": values, "secrets": secrets}
+
+    async def module_settings_get(self, request: web.Request):
+        from . import modules as mods
+        m = mods.get(request.match_info["mid"])
+        if not m:
+            raise ValueError("Böyle bir modül yok.")
+        return web.json_response(self._settings_view(m))
+
+    async def module_settings_set(self, request: web.Request):
+        """Ayarlar sekmesinden kaydet. Gizli alanlar: bos gonderilirse degismez; clear listesindekiler silinir."""
+        from . import modules as mods
+        m = mods.get(request.match_info["mid"])
+        if not m:
+            raise ValueError("Böyle bir modül yok.")
+        body = await request.json()
+        clean = paket.validate_values(m.settings, body.get("values") or {})
+        secret_keys = {f["key"] for f in m.settings if f["type"] == "secret"}
+        new_secrets = {k: str(v) for k, v in (body.get("secrets") or {}).items() if k in secret_keys and str(v)}
+        cleared = [k for k in (body.get("clearSecrets") or []) if k in secret_keys]
+        ctx = m.ctx or mods.ModuleContext(m.id, None, self)
+        ctx.save_config(clean)
+        for k, v in new_secrets.items():
+            self.storage.set_module_secret(m.id, k, v)
+        for k in cleared:
+            self.storage.set_module_secret(m.id, k, "")
+        for fn in list(getattr(ctx, "_listeners", [])):
+            try:
+                res = fn()
+                if asyncio.iscoroutine(res):
+                    await res
+            except Exception as e:
+                log.warning(f"Modul ayar dinleyicisi hatasi ({m.id}): {e}")
+        log.info(f"Modul ayarlari kaydedildi: {m.id} (alanlar: {', '.join(sorted(clean))}"
+                 f"{'; gizli: ' + ', '.join(sorted(new_secrets)) if new_secrets else ''})")
+        return web.json_response(self._settings_view(m))
 
     async def module_enabled(self, request: web.Request):
         from . import modules as mods
@@ -510,7 +579,11 @@ class AppServer:
         from . import modules as mods
         body = await request.json()
         mid = str(body.get("id") or "")
+        m = mods.get(mid)
+        secret_keys = [f["key"] for f in (m.settings if m else []) if f["type"] == "secret"]
         mods.remove_external(self, mid, bool(body.get("deleteData")))
+        for k in secret_keys:  # modul silinince Windows kasasindaki gizli bilgileri de silinir
+            self.storage.set_module_secret(mid, k, "")
         self.disabled_modules.discard(mid)
         await self._save_disabled()
         log.info(f"Modul silindi: {mid}")

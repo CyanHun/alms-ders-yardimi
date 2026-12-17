@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSB Pulse</title>
+<link rel="stylesheet" href="/ui/app.css">
+<style>
+  body { background: transparent !important; overflow-y: auto; padding: 0 2px 24px; }
+  body::before { display: none; }
+  .wrap { max-width: 980px; }
+  .hero { display: grid; grid-template-columns: auto 1fr auto; gap: 18px; align-items: center; }
+  .orb { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 26px;
+    background: var(--surface-2); border: 1px solid var(--line-strong); }
+  .orb.on { background: rgba(52, 211, 153, .16); border-color: rgba(52, 211, 153, .6); box-shadow: 0 0 24px rgba(52, 211, 153, .35); }
+  .orb.off { background: rgba(251, 191, 36, .12); border-color: rgba(251, 191, 36, .5); }
+  .orb.bad { background: rgba(251, 113, 133, .12); border-color: rgba(251, 113, 133, .5); }
+  .hero h2 { font-size: 20px; margin: 0 0 4px; }
+  .hero .meta { color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .hero .meta b { color: var(--text); font-weight: 600; }
+  .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .quotas { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .q h3 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .q .big { font-size: 34px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+  .q .big small { font-size: 14px; color: var(--muted); font-weight: 500; letter-spacing: 0; }
+  .qbar { height: 12px; margin: 14px 0 12px; }
+  .qbar > i.warn { background: linear-gradient(90deg, #f59e0b, var(--warn)); box-shadow: 0 0 10px var(--warn); }
+  .qbar > i.bad { background: linear-gradient(90deg, #e11d48, var(--bad)); box-shadow: 0 0 10px var(--bad); }
+  .qgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; }
+  .qgrid div { background: var(--surface-2); border: 1px solid var(--line); border-radius: 11px; padding: 8px 10px; }
+  .qgrid span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }
+  .msg { padding: 10px 14px; border-radius: 12px; margin-top: 14px; font-size: 13.5px; border: 1px solid var(--line-strong); background: var(--surface-2); }
+  .msg.ok { border-color: rgba(52, 211, 153, .45); color: var(--ok); } .msg.bad { border-color: rgba(251, 113, 133, .45); color: var(--bad); }
+  .msg.warn { border-color: rgba(251, 191, 36, .45); color: var(--warn); }
+  svg.spark { width: 100%; height: 90px; display: block; }
+  .confirm { border-color: rgba(251, 191, 36, .5); }
+</style>
+</head>
+<body>
+<div class="wrap" id="root"><div class="card muted">Yükleniyor…</div></div>
+<script>
+"use strict";
+const TOKEN = parent.TOKEN, API = "/api/m/gsb-pulse";
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const tr = (n, d = 1) => Number(n).toLocaleString("tr-TR", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+const size = (mb) => mb >= 1024 ? tr(mb / 1024, 2) + " GB" : tr(mb, 0) + " MB";
+const dur = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} sa ${m} dk` : `${m} dk`; };
+let D = null, hist = [], busy = false, lastRefresh = 0;
+
+async function call(path, method = "GET", body) {
+  const r = await fetch(API + path, { method, headers: { "X-App-Token": TOKEN, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const js = await r.json().catch(() => ({}));
+  if (!r.ok || js.ok === false) throw new Error(js.error || "HTTP " + r.status);
+  return js;
+}
+function syncTheme() { try { document.documentElement.dataset.theme = parent.document.documentElement.dataset.theme; } catch (e) { /* sessiz */ } }
+
+function spark(series) {
+  if (series.length < 2) return '<div class="muted small">Henüz yeterli kayıt yok. Bağlıyken kota kayıtları burada birikir.</div>';
+  const xs = series.map((p) => p[0]), ys = series.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), W = 600, H = 90, pad = 6;
+  const px = (x) => pad + (x1 === x0 ? 0 : (x - x0) / (x1 - x0)) * (W - 2 * pad);
+  const py = (y) => H - pad - (y1 === y0 ? 0.5 : (y - y0) / (y1 - y0)) * (H - 2 * pad);
+  const line = series.map((p, i) => `${i ? "L" : "M"}${px(p[0]).toFixed(1)},${py(p[1]).toFixed(1)}`).join(" ");
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34d399" stop-opacity=".4"/><stop offset="1" stop-color="#34d399" stop-opacity="0"/></linearGradient></defs>
+    <path d="${line} L${px(x1)},${H} L${px(x0)},${H}Z" fill="url(#sg)"/><path d="${line}" fill="none" stroke="#34d399" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+    <div class="muted small" style="display:flex;justify-content:space-between"><span>${size(y1)}</span><span>Son ${Math.max(1, Math.round((x1 - x0) / 86400))} gün · kalan kota</span><span>${size(y0)}</span></div>`;
+}
+
+function pkgCard(title, p, warn, today) {
+  if (!p) return "";
+  const pct = p.percentRemaining, cls = warn && pct <= warn ? (pct <= warn / 2 ? "bad" : "warn") : "";
+  return `<div class="card q"><h3>${esc(title)}</h3>
+    <div class="big">${size(p.remainingMb)} <small>/ ${size(p.totalMb)}</small></div>
+    <div class="bar qbar"><i class="${cls}" style="width:${Math.max(1, Math.min(100, pct))}%"></i></div>
+    <div class="qgrid">
+      <div><span>Kalan</span>%${tr(pct)}</div>
+      <div><span>Kullanılan</span>${size(p.usedMb)}</div>
+      <div><span>Kalan süre</span>${p.remainingDays ? tr(p.remainingDays, 1) + " gün" : "–"}</div>
+      <div><span>Günlük bütçe</span>${p.dailyBudgetMb ? "≈ " + size(p.dailyBudgetMb) + "/gün" : "–"}</div>
+      ${today != null ? `<div><span>Bugün harcanan</span>${size(today)}</div>` : ""}
+      ${p.endDate ? `<div><span>Bitiş</span>${esc(p.endDate)}</div>` : ""}
+    </div></div>`;
+}
+
+function render() {
+  if (!D) return;
+  const s = D.status, on = !!(s && s.authenticated), reach = !!(s && s.reachable);
+  const ap = D.autopilot, res = D.result;
+  let html = "";
+  if (!D.hasCreds) html += `<div class="banner warn"><span>T.C. kimlik no ve şifre girilmemiş. Yukarıdaki <b>Ayarlar</b> sekmesinden gir (şifren Windows kasasında saklanır).</span></div>`;
+  if (ap.on && ap.blocked) html += `<div class="banner err"><span>Otomatik pilot durdu: ${esc(ap.blocked)}</span></div>`;
+  else if (ap.on && ap.paused) html += `<div class="banner info"><span>Oturumu kendin kapattığın için otomatik pilot duraklatıldı. “Bağlan”a basınca ya da ayarları kaydedince devam eder.</span></div>`;
+  const pr = s && s.primary;
+  if (on && pr && D.warnPercent && pr.percentRemaining <= D.warnPercent) html += `<div class="banner warn"><span>Kota azalıyor: kalan %${tr(pr.percentRemaining)} (${size(pr.remainingMb)}).</span></div>`;
+
+  const orb = on ? ["on", "●"] : reach ? ["off", "○"] : ["bad", "!"];
+  const title = on ? "Bağlısın" : reach ? "Bağlı değilsin" : "Portala ulaşılamıyor";
+  html += `<div class="card hero"><div class="orb ${orb[0]}">${orb[1]}</div>
+    <div><h2>${title}</h2><div class="meta">
+      ${on ? `<span>Hesap <b>${esc(s.owner || D.tcMasked)}</b></span><span>Oturum <b>${esc(dur(s.sessionSeconds))}</b></span>${s.loginTime ? `<span>Giriş <b>${esc(s.loginTime)}</b></span>` : ""}`
+           : `<span>${esc((s && s.error) || (reach ? "GSB Wi-Fi'de oturum açık değil." : "GSB Wi-Fi'ye bağlı olduğundan emin ol."))}</span>`}
+      ${D.hasCreds ? `<span>T.C. <b>${esc(D.tcMasked)}</b></span>` : ""}</div></div>
+    <div class="acts">
+      <button class="btn primary" id="b-connect" ${busy || D.busy || on ? "disabled" : ""}>${busy || D.busy ? "Çalışıyor…" : "Bağlan"}</button>
+      ${on ? '<button class="btn danger" id="b-logout" ' + (busy || D.busy ? "disabled" : "") + ">Oturumu kapat</button>" : ""}
+      <button class="btn" id="b-refresh" ${busy || D.busy ? "disabled" : ""}>Yenile</button></div></div>`;
+  if (D.progress) html += `<div class="msg warn"><span class="spinner" style="display:inline-block;vertical-align:middle;margin-right:8px"></span>${esc(D.progress)}</div>`;
+  else if (res) html += `<div class="msg ${["connected", "already_connected", "logged_out"].includes(res.status) ? "ok" : ["needs_confirmation"].includes(res.status) ? "warn" : "bad"}">${esc(res.message)}</div>`;
+  if (D.pending) html += `<div class="card confirm" style="margin-top:14px"><h2>Başka bir cihaz bağlı</h2>
+    <p class="muted" style="margin:0 0 12px">${esc(D.pending.summary)}</p>
+    <div class="row"><button class="btn primary" id="b-kick">Diğer cihazı çıkar ve bağlan</button><button class="btn" id="b-cancel">Vazgeç</button></div></div>`;
+  if (on) {
+    html += `<div class="quotas" style="margin-top:16px">${pkgCard("Genel kota", s.primary, D.warnPercent, D.todayUsedMb)}${pkgCard("Sosyal medya kotası", s.social, D.warnPercent, null)}</div>`;
+    html += `<div class="card"><h2>Kota geçmişi</h2>${spark(hist)}</div>`;
+  } else if (hist.length > 1) html += `<div class="card" style="margin-top:16px"><h2>Kota geçmişi</h2>${spark(hist)}</div>`;
+  html += `<p class="fine">GSB Pulse modülü sadece wifi.gsb.gov.tr portalına bağlanır. Esinlenilen proje: UruxUs/gsb-pulse (MIT).</p>`;
+  const root = $("#root");
+  if (root.dataset.sig !== html) { root.dataset.sig = html; root.innerHTML = html; }
+}
+
+async function act(fn) {
+  if (busy) return;
+  busy = true; render();
+  try { D = { ...D, ...(await fn()) }; } catch (e) { D = { ...D, result: { status: "error", message: e.message } }; }
+  busy = false; render();
+  try { hist = (await call("/gecmis")).series; render(); } catch (e) { /* sessiz */ }
+}
+document.addEventListener("click", (ev) => {
+  const id = ev.target.closest("button")?.id;
+  if (id === "b-connect") act(() => call("/baglan", "POST"));
+  else if (id === "b-logout") act(() => call("/cikis", "POST"));
+  else if (id === "b-refresh") act(() => call("/yenile", "POST"));
+  else if (id === "b-kick") act(() => call("/onayla", "POST"));
+  else if (id === "b-cancel") act(() => call("/vazgec", "POST"));
+});
+
+async function poll() {
+  syncTheme();
+  try {
+    if (!busy) {
+      D = await call("/durum");
+      if (document.visibilityState === "visible" && !D.busy && Date.now() - lastRefresh > 45000) { lastRefresh = Date.now(); D = await call("/yenile", "POST"); }
+      render();
+    }
+  } catch (e) { $("#root").innerHTML = `<div class="card muted">Modüle ulaşılamadı: ${esc(e.message)}</div>`; }
+}
+(async () => { syncTheme(); try { hist = (await call("/gecmis")).series; } catch (e) { /* sessiz */ } await poll(); setInterval(poll, 3000); })();
+</script>
+</body>
+</html>

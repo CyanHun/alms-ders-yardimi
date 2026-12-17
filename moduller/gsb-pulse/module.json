@@ -1,0 +1,36 @@
+{
+  "id": "gsb-pulse",
+  "title": "GSB Pulse",
+  "version": "1.0.0",
+  "author": "Cyanhun",
+  "description": "KYK / GSB yurt Wi-Fi'ı (wifi.gsb.gov.tr) için tek tıkla bağlantı, canlı kota takibi, günlük bütçe, başka cihazı çıkarma ve arka planda otomatik yeniden bağlanma.",
+  "icon": "icon.svg",
+  "accent": "#34d399",
+  "license": "MIT",
+  "credits": "UruxUs'un GSB Pulse projesinden (MIT) esinlenilerek yeniden yazıldı",
+  "homepage": "https://github.com/UruxUs/gsb-pulse",
+  "permissions": [
+    "wifi.gsb.gov.tr portalına bağlanır (başka hiçbir adrese istek göndermez)",
+    "T.C. kimlik no ve şifreni Windows Kimlik Bilgisi Yöneticisi'nde saklar",
+    "Kota geçmişini kendi klasörüne yazar"
+  ],
+  "settings": [
+    {"key": "tc", "type": "secret", "group": "Hesap", "label": "T.C. kimlik no", "placeholder": "11 haneli numara",
+     "help": "Sadece wifi.gsb.gov.tr portalına gönderilir. Windows kasasında şifreli saklanır, dosyaya yazılmaz."},
+    {"key": "sifre", "type": "secret", "group": "Hesap", "label": "Portal şifresi", "placeholder": "GSB Wi-Fi şifren",
+     "help": "Tarayıcıdan wifi.gsb.gov.tr'ye girerken kullandığın şifre."},
+    {"key": "digerCihaz", "type": "select", "group": "Bağlantı", "label": "Başka cihaz bağlıysa", "default": "ask",
+     "options": [
+       {"value": "ask", "label": "Bana sor"},
+       {"value": "auto", "label": "Otomatik çıkar"},
+       {"value": "never", "label": "Dokunma"}],
+     "help": "Hesabın cihaz hakkı doluysa ne yapılsın. Otomatik pilot hiçbir zaman başka cihazı çıkarmaz."},
+    {"key": "yogunSaat", "type": "toggle", "group": "Bağlantı", "label": "Yoğun saat modu", "default": true,
+     "help": "Akşam yoğunluğunda portal yavaşken daha çok deneme yapar (8 deneme, kısa bekleme)."},
+    {"key": "otoPilot", "type": "toggle", "group": "Otomatik pilot", "label": "Bağlantı koparsa kendiliğinden bağlan", "default": false,
+     "help": "GSB Wi-Fi'dayken oturum düşerse kayıtlı bilgilerle yeniden girer. Oturumu kendin kapatırsan duraklar."},
+    {"key": "kontrolDakika", "type": "number", "group": "Otomatik pilot", "label": "Kontrol aralığı", "min": 1, "max": 30, "default": 3, "unit": "dk"},
+    {"key": "kotaUyari", "type": "number", "group": "Uyarılar", "label": "Kota uyarısı", "min": 0, "max": 90, "default": 15, "unit": "%",
+     "help": "Kalan kota bu yüzdenin altına inince uyarı gösterilir. 0 yazarsan kapalı."}
+  ]
+}

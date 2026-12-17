@@ -21,27 +21,115 @@ MAX_ZIP = 20 * 1024 * 1024
 MAX_UNPACKED = 60 * 1024 * 1024
 MAX_FILES = 400
 NATIVE_EXT = (".exe", ".dll", ".pyd", ".so", ".bat", ".cmd", ".ps1", ".vbs", ".msi", ".scr")
-FIELDS = ("id", "title", "version", "author", "description", "icon", "homepage", "permissions")
+FIELDS = ("id", "title", "version", "author", "description", "icon", "homepage", "permissions", "license", "credits",
+          "accent", "settings")
+IMAGE_EXT = (".svg", ".png", ".webp", ".jpg", ".jpeg")
+SETTING_TYPES = ("toggle", "number", "text", "select", "secret")
+KEY_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]{0,39}$")
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 class PackageError(ValueError):
     pass
 
 
+def clean_icon(raw: Any) -> str:
+    """Simge: kisa bir emoji/karakter ya da modulun ui/ klasorundeki bir resim dosyasi (ornek: icon.svg)."""
+    s = str(raw or "").strip()
+    if s.lower().endswith(IMAGE_EXT):
+        return s if re.match(r"^[A-Za-z0-9_./-]{1,60}$", s) and ".." not in s and not s.startswith("/") else ""
+    return s[:4]
+
+
+def clean_settings(raw: Any) -> List[Dict[str, Any]]:
+    """Modulun ayar semasi: [{"key","label","type","default",...}]. Gecersiz alanlar PackageError verir."""
+    if raw in (None, []):
+        return []
+    if not isinstance(raw, list) or len(raw) > 40:
+        raise PackageError("settings bir liste olmalı (en fazla 40 alan).")
+    out, seen = [], set()
+    for f in raw:
+        if not isinstance(f, dict) or not KEY_RE.match(str(f.get("key") or "")):
+            raise PackageError("Her ayar alanının geçerli bir 'key' değeri olmalı (harf ile başlar, harf/rakam/_).")
+        key, typ = str(f["key"]), str(f.get("type") or "text")
+        if key in seen or typ not in SETTING_TYPES:
+            raise PackageError(f"Ayar alanı '{key}': tekrar eden anahtar ya da bilinmeyen tür ({', '.join(SETTING_TYPES)}).")
+        seen.add(key)
+        item: Dict[str, Any] = {"key": key, "type": typ, "label": str(f.get("label") or key)[:80],
+                                "help": str(f.get("help") or "")[:300], "group": str(f.get("group") or "")[:40]}
+        if typ == "toggle":
+            item["default"] = bool(f.get("default", False))
+        elif typ == "number":
+            lo, hi = float(f.get("min", 0)), float(f.get("max", 1_000_000))
+            if lo > hi:
+                raise PackageError(f"Ayar alanı '{key}': min, max'tan büyük olamaz.")
+            item.update(min=lo, max=hi, step=float(f.get("step", 1)), unit=str(f.get("unit") or "")[:10],
+                        default=min(max(float(f.get("default", lo)), lo), hi))
+        elif typ == "select":
+            opts = [{"value": str(o.get("value")), "label": str(o.get("label") or o.get("value"))[:60]}
+                    for o in (f.get("options") or []) if isinstance(o, dict) and o.get("value") is not None][:20]
+            if not opts:
+                raise PackageError(f"Ayar alanı '{key}': select için options gerekli.")
+            item["options"] = opts
+            item["default"] = str(f.get("default", opts[0]["value"]))
+            if item["default"] not in {o["value"] for o in opts}:
+                item["default"] = opts[0]["value"]
+        elif typ == "text":
+            item.update(default=str(f.get("default") or "")[:200], maxLength=min(int(f.get("maxLength", 200)), 500),
+                        placeholder=str(f.get("placeholder") or "")[:80])
+        else:  # secret: Windows kasasinda saklanir, ayar dosyasina yazilmaz
+            item.update(maxLength=min(int(f.get("maxLength", 200)), 500), placeholder=str(f.get("placeholder") or "")[:80])
+        out.append(item)
+    return out
+
+
 def clean_meta(meta: Dict[str, Any], default_id: str = "") -> Dict[str, Any]:
     """Modul bilgisini (module.json ya da MODULE sozlugu) temiz ve guvenli bir bicime getirir."""
     mid = str(meta.get("id") or default_id).strip()
     perms = meta.get("permissions") or []
+    accent = str(meta.get("accent") or "")
     return {
         "id": mid,
         "title": str(meta.get("title") or mid)[:60],
         "version": str(meta.get("version") or "0.1.0")[:20],
         "author": str(meta.get("author") or "")[:60],
         "description": str(meta.get("description") or "")[:600],
-        "icon": str(meta.get("icon") or "")[:4],
+        "icon": clean_icon(meta.get("icon")),
+        "license": str(meta.get("license") or "")[:40],
+        "credits": str(meta.get("credits") or "")[:300],
+        "accent": accent if COLOR_RE.match(accent) else "",
+        "settings": clean_settings(meta.get("settings")),
         "homepage": str(meta.get("homepage") or "")[:200] if str(meta.get("homepage") or "").startswith("https://") else "",
         "permissions": [str(p)[:60] for p in perms][:12] if isinstance(perms, list) else [],
     }
+
+
+def validate_values(schema: List[Dict[str, Any]], values: Dict[str, Any]) -> Dict[str, Any]:
+    """Ayarlar sekmesinden gelen degerleri sema ile dogrular. 'secret' alanlari bu sozlukte donmez."""
+    out: Dict[str, Any] = {}
+    by_key = {f["key"]: f for f in schema}
+    for key, val in (values or {}).items():
+        f = by_key.get(key)
+        if not f or f["type"] == "secret":
+            raise ValueError(f"Bilinmeyen ayar: {key}")
+        t = f["type"]
+        if t == "toggle":
+            out[key] = bool(val)
+        elif t == "number":
+            try:
+                n = float(val)
+            except (TypeError, ValueError):
+                raise ValueError(f"'{f['label']}' bir sayı olmalı.")
+            if not (f["min"] <= n <= f["max"]):
+                raise ValueError(f"'{f['label']}' {f['min']:g} ile {f['max']:g} arasında olmalı.")
+            out[key] = int(n) if n == int(n) and float(f["step"]) == int(f["step"]) else n
+        elif t == "select":
+            if str(val) not in {o["value"] for o in f["options"]}:
+                raise ValueError(f"'{f['label']}' için geçersiz seçim.")
+            out[key] = str(val)
+        else:
+            out[key] = str(val or "")[:f["maxLength"]].strip()
+    return out
 
 
 def _safe(name: str) -> bool:

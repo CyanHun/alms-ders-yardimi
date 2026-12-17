@@ -15,8 +15,9 @@ Iki kaynak vardir:
 - Ayarlar icin ctx.load_settings() / ctx.save_settings(dict) (modulun kendi dosyasi).
 - Adi '_' ile baslayan dahili klasorler yuklenmez (or. _ornek: sablon).
 - Harici moduller uygulamayla AYNI yetkiyle calisir: sadece guvenilen kaynaklardan eklenmeli.
-Ayrintilar: docs/moduller.md
+Ayrintilar: docs/moduller/README.md
 """
+import asyncio
 import importlib
 import importlib.util
 import json
@@ -35,8 +36,9 @@ _LOADED: List["Module"] = []
 
 # Yakinda eklenecek moduller (Moduller sayfasinda 'Kesfet' sekmesi)
 CATALOG = [
-    {"id": "gsb-pulse", "title": "GSB Pulse", "icon": "", "status": "Planlanıyor",
-     "description": "Bilgisayarda kurulu GSB Pulse uygulamasının daha güzel ve kapsamlı yeniden yazımı."},
+    {"id": "gsb-pulse", "title": "GSB Pulse", "icon": "", "status": "Hazır",
+     "description": "KYK/GSB yurt Wi-Fi'ı: tek tıkla bağlantı, canlı kota takibi, otomatik pilot. Paket: depodaki moduller/gsb-pulse "
+                    "klasörü (gsb-pulse-1.0.0.zip). İndirip Modül ekle ile ekle."},
 ]
 
 
@@ -58,6 +60,11 @@ class Module:
     path: str = ""
     error: str = ""
     pending: bool = False     # paket kuruldu/guncellendi ama calisan surum henuz eski: yeniden baslatma gerekir
+    license: str = ""
+    credits: str = ""
+    accent: str = ""
+    settings: List[Dict[str, Any]] = field(default_factory=list)  # ayar semasi (Ayarlar sekmesini olusturur)
+    ctx: Any = None
 
 
 class ModuleContext:
@@ -73,6 +80,42 @@ class ModuleContext:
         self.folder = os.path.join(server.storage.folder, "modules", module_id)
         os.makedirs(self.folder, exist_ok=True)
         self.routes: List[str] = []
+        self.schema: List[Dict[str, Any]] = []   # module.json "settings" (Module.settings ile ayni)
+        self._listeners: List[Callable] = []
+
+    def on_settings_changed(self, fn: Callable) -> None:
+        """Kullanici Ayarlar sekmesinde kaydedince fn() cagrilir."""
+        self._listeners.append(fn)
+
+    def save_config(self, values: Dict[str, Any]) -> None:
+        saved = _read_json(os.path.join(self.folder, "config.json"))
+        saved.update(values)
+        tmp = os.path.join(self.folder, "config.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(saved, f, ensure_ascii=False)
+        os.replace(tmp, os.path.join(self.folder, "config.json"))
+
+    # --- kullanicinin Ayarlar sekmesinden girdigi degerler (sema alanlari)
+    def settings(self) -> Dict[str, Any]:
+        """Ayar degerleri (kayitli olmayanlar icin varsayilan). 'secret' alanlari burada yoktur: secret() kullan."""
+        saved = _read_json(os.path.join(self.folder, "config.json"))
+        return {f["key"]: saved.get(f["key"], f.get("default")) for f in self.schema if f["type"] != "secret"}
+
+    def secret(self, key: str) -> str:
+        """'secret' turundeki bir ayarin degeri (Windows Kimlik Bilgisi Yoneticisi'nden)."""
+        return self.server.storage.get_module_secret(self.id, key)
+
+    def add_background(self, coro_fn: Callable) -> None:
+        """Uygulama acilinca calisan, kapanirken iptal edilen arka plan gorevi: coro_fn() bir coroutine dondurmeli."""
+        async def _start(app):
+            app[f"modul_gorev_{self.id}_{len(app)}"] = asyncio.create_task(coro_fn())
+
+        async def _stop(app):
+            for k in [k for k in app if str(k).startswith(f"modul_gorev_{self.id}_")]:
+                app[k].cancel()
+                await asyncio.gather(app[k], return_exceptions=True)
+        self._app.on_startup.append(_start)
+        self._app.on_cleanup.append(_stop)
 
     def add_route(self, method: str, path: str, handler: Callable) -> None:
         full = f"/api/m/{self.id}/{path.lstrip('/')}"
@@ -91,6 +134,15 @@ class ModuleContext:
             json.dump(data, f, ensure_ascii=False)
 
 
+def _read_json(path: str) -> Dict[str, Any]:
+    try:
+        with open(path, encoding="utf-8") as f:
+            js = json.load(f)
+            return js if isinstance(js, dict) else {}
+    except Exception:
+        return {}
+
+
 def extensions_dir(server) -> str:
     d = os.path.join(server.storage.folder, "extensions")
     os.makedirs(d, exist_ok=True)
@@ -101,10 +153,12 @@ def _register(app, server, meta: Dict[str, Any], pkg, builtin: bool, path: str, 
     ui = os.path.join(os.path.dirname(pkg.__file__), "ui") if pkg is not None else os.path.join(path, "ui")
     ui_dir = ui if os.path.isdir(ui) else None
     mod = Module(meta["id"], meta["title"], meta["icon"], getattr(pkg, "__name__", ""), ui_dir, [], meta["version"],
-                 meta["author"], meta["description"], meta["permissions"], meta["homepage"], builtin, False, path)
+                 meta["author"], meta["description"], meta["permissions"], meta["homepage"], builtin, False, path,
+                 license=meta["license"], credits=meta["credits"], accent=meta["accent"], settings=meta["settings"])
     if not enabled:
         return mod  # kapali modul calistirilmaz; acilinca yeniden baslatma gerekir
     ctx = ModuleContext(meta["id"], app, server)
+    ctx.schema, mod.ctx = meta["settings"], ctx
     if hasattr(pkg, "setup"):
         pkg.setup(ctx)
     if ui_dir:
@@ -162,7 +216,8 @@ def load_all(app, server) -> List[Module]:
         except Exception as e:
             log.error(f"Harici modul yuklenemedi: {name}: {e}")
             m = Module(meta["id"], meta["title"], meta["icon"], "", None, [], meta["version"], meta["author"],
-                       meta["description"], meta["permissions"], meta["homepage"], False, False, folder, str(e)[:300])
+                       meta["description"], meta["permissions"], meta["homepage"], False, False, folder, str(e)[:300],
+                       license=meta["license"], credits=meta["credits"], accent=meta["accent"], settings=meta["settings"])
             _LOADED.append(m)
     return list(_LOADED)
 
@@ -199,9 +254,11 @@ def mark_installed(server, meta: Dict[str, Any], folder: str) -> Module:
         m.pending = True
         m.version, m.title, m.author, m.description = meta["version"], meta["title"], meta["author"], meta["description"]
         m.permissions, m.homepage = meta["permissions"], meta["homepage"]
+        m.license, m.credits, m.accent = meta["license"], meta["credits"], meta["accent"]
         return m
     ui = os.path.join(folder, "ui")
     m = Module(meta["id"], meta["title"], meta["icon"], "", ui if os.path.isdir(ui) else None, [], meta["version"],
-               meta["author"], meta["description"], meta["permissions"], meta["homepage"], False, False, folder, "", True)
+               meta["author"], meta["description"], meta["permissions"], meta["homepage"], False, False, folder, "", True,
+               meta["license"], meta["credits"], meta["accent"], meta["settings"])
     _LOADED.append(m)
     return m

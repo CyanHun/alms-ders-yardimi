@@ -297,3 +297,101 @@ def test_varsayilan_ayarlar_ve_sifirlama(tmp_path):
                 s2["marginPct"]) == (True, False, True, True, "otomatik", 0)
         assert s2["theme"] == "nebula"  # tema korunur
     run(_with_server(tmp_path, fn))
+
+
+def test_modul_ayarlari_sema_dogrulama_ve_kasa(tmp_path):
+    import json as _json
+    ext = tmp_path / "extensions" / "ayarli-modul"
+    (ext / "ui").mkdir(parents=True)
+    (ext / "module.json").write_text(_json.dumps({
+        "id": "ayarli-modul", "title": "Ayarlı", "version": "1.0.0", "icon": "logo.svg", "accent": "#ff8800",
+        "license": "MIT", "credits": "Esinlenilen: biri",
+        "settings": [
+            {"key": "acik", "type": "toggle", "label": "Açık", "default": True},
+            {"key": "dakika", "type": "number", "label": "Dakika", "min": 1, "max": 30, "default": 3},
+            {"key": "mod", "type": "select", "label": "Mod", "options": [{"value": "a", "label": "A"}, {"value": "b", "label": "B"}]},
+            {"key": "ad", "type": "text", "label": "Ad", "default": "x"},
+            {"key": "sifre", "type": "secret", "label": "Şifre"},
+        ]}), encoding="utf-8")
+    (ext / "ui" / "logo.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8")
+    (ext / "ui" / "index.html").write_text("<p>x</p>", encoding="utf-8")
+    (ext / "__init__.py").write_text(
+        "from aiohttp import web\n"
+        "def setup(ctx):\n"
+        "    ctx.changed = []\n"
+        "    ctx.on_settings_changed(lambda: ctx.changed.append(1))\n"
+        "    async def oku(request):\n"
+        "        return web.json_response({'ayar': ctx.settings(), 'sifre_var': bool(ctx.secret('sifre')), 'sifre': ctx.secret('sifre'), 'degisti': len(ctx.changed)})\n"
+        "    ctx.add_route('GET', '/oku', oku)\n", encoding="utf-8")
+
+    async def fn(srv, base, http):
+        h = {"X-App-Token": srv.token}
+        async with http.get(base + "/api/state", headers=h) as r:
+            nav = (await r.json())["modules"]
+        assert nav[0]["iconUrl"] == "/modules/ayarli-modul/logo.svg" and nav[0]["accent"] == "#ff8800" and nav[0]["hasSettings"]
+        async with http.get(base + "/modules/ayarli-modul/logo.svg") as r:
+            assert r.status == 200
+        async with http.get(base + "/api/modules/ayarli-modul/settings", headers=h) as r:
+            js = await r.json()
+        assert js["values"] == {"acik": True, "dakika": 3, "mod": "a", "ad": "x"} and js["secrets"] == {"sifre": False}
+        async with http.post(base + "/api/modules/ayarli-modul/settings", headers=h, json={
+                "values": {"dakika": 7, "mod": "b", "acik": False}, "secrets": {"sifre": "cokGizli!9"}}) as r:
+            js = await r.json()
+        assert js["values"]["dakika"] == 7 and js["secrets"] == {"sifre": True}
+        assert "cokGizli!9" not in _json.dumps(js)                       # gizli deger cevapta yok
+        for root, _, files in os.walk(tmp_path):                         # ... ve hicbir dosyada yok
+            for f in files:
+                assert "cokGizli!9" not in open(os.path.join(root, f), encoding="utf-8", errors="ignore").read()
+        async with http.get(base + "/api/m/ayarli-modul/oku", headers=h) as r:
+            js = await r.json()
+        assert js["ayar"] == {"acik": False, "dakika": 7, "mod": "b", "ad": "x"} and js["sifre"] == "cokGizli!9" and js["degisti"] == 1
+        for bad in ({"dakika": 99}, {"dakika": "abc"}, {"mod": "z"}, {"yok": 1}, {"sifre": "x"}):
+            async with http.post(base + "/api/modules/ayarli-modul/settings", headers=h, json={"values": bad}) as r:
+                assert r.status == 400, bad
+        async with http.post(base + "/api/modules/ayarli-modul/settings", headers=h, json={"clearSecrets": ["sifre"]}) as r:
+            assert (await r.json())["secrets"] == {"sifre": False}
+    run(_with_server(tmp_path, fn))
+
+
+def test_modul_ayar_semasi_gecersizse_paket_reddedilir(tmp_path):
+    async def fn(srv, base, http):
+        h = {"X-App-Token": srv.token}
+        for bad in ('[{"key": "1x", "type": "text"}]', '[{"key": "a", "type": "bilinmeyen"}]',
+                    '[{"key": "a", "type": "select"}]', '[{"key": "a", "type": "number", "min": 5, "max": 1}]'):
+            data = _zip({"module.json": '{"id": "kotu-sema", "settings": %s}' % bad, "__init__.py": ""})
+            async with http.post(base + "/api/modules/inspect", data=data, headers=h) as r:
+                assert r.status == 400, bad
+    run(_with_server(tmp_path, fn))
+
+
+def test_pencere_ayari_acik_ders_varken_yeniden_acma_ister(tmp_path):
+    async def fn(srv, base, http):
+        h = {"X-App-Token": srv.token}
+        async with http.post(base + "/api/login", json={"username": "26900001", "password": "x"}, headers=h):
+            pass
+        await asyncio.sleep(0.3)  # 7/24 mod bolmeleri doldurur
+        async with http.post(base + "/api/settings", json={"showWindows": True}, headers=h) as r:
+            js = await r.json()
+        assert js["settings"]["showWindows"] is True
+        assert js["restartNeeded"] is True and "yeniden" in js["note"]
+        async with http.post(base + "/api/windows/apply", json={}, headers=h) as r:
+            assert (await r.json())["ok"]
+    run(_with_server(tmp_path, fn))
+
+
+def test_modul_silinince_gizli_bilgileri_de_silinir(tmp_path):
+    import json as _json
+    ext = tmp_path / "extensions" / "gizli-modul"
+    ext.mkdir(parents=True)
+    (ext / "module.json").write_text(_json.dumps({"id": "gizli-modul", "settings": [{"key": "sifre", "type": "secret", "label": "Ş"}]}), encoding="utf-8")
+    (ext / "__init__.py").write_text("", encoding="utf-8")
+
+    async def fn(srv, base, http):
+        h = {"X-App-Token": srv.token}
+        async with http.post(base + "/api/modules/gizli-modul/settings", headers=h, json={"secrets": {"sifre": "x1y2z3"}}) as r:
+            assert (await r.json())["secrets"] == {"sifre": True}
+        assert srv.storage.get_module_secret("gizli-modul", "sifre") == "x1y2z3"
+        async with http.post(base + "/api/modules/remove", headers=h, json={"id": "gizli-modul", "deleteData": True}) as r:
+            assert (await r.json())["ok"]
+        assert srv.storage.get_module_secret("gizli-modul", "sifre") == ""
+    run(_with_server(tmp_path, fn))

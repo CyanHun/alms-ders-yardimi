@@ -71,6 +71,7 @@ class PlaywrightPlayer(Player):
         self.viewport = {"width": viewport[0], "height": viewport[1]}
         self._pw = None
         self.browser = None
+        self.launched_headless: Optional[bool] = None   # calisan tarayicinin acildigi mod
         self.channel: Optional[str] = None
         self.slots: Dict[int, _Slot] = {}
         self._closing: set = set()
@@ -89,6 +90,7 @@ class PlaywrightPlayer(Player):
                     args=["--autoplay-policy=no-user-gesture-required", "--mute-audio",
                           "--disable-features=Translate", "--no-first-run"])
                 self.channel = ch
+                self.launched_headless = self.headless
                 log.info(f"Tarayici acildi: {ch} ({'gizli' if self.headless else 'gorunur'})")
                 return
             except Exception as e:
@@ -107,6 +109,10 @@ class PlaywrightPlayer(Player):
         await page.goto(url, wait_until="domcontentloaded", timeout=60000)
         st.tasks.append(asyncio.create_task(self._prepare(slot, st)))
         log.info(f"Bolme {slot}: sayfa acildi ({'canli' if live else 'tekrar'})")
+
+    def window_mode_stale(self) -> bool:
+        """Calisan tarayici, simdiki 'pencereleri goster' ayarindan farkli bir modda acilmis mi?"""
+        return bool(self.browser and self.launched_headless is not None and self.launched_headless != self.headless)
 
     def is_alive(self, slot: int) -> Tuple[bool, Optional[int]]:
         st = self.slots.get(slot)

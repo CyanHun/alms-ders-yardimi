@@ -33,3 +33,6 @@ packaging/app.ico
 packaging/version_info.txt
 build/
 dist/
+
+# Paketlenmis moduller (packaging/modul_paketle.py uretir; Releases sayfasina yuklenir)
+moduller/*.zip

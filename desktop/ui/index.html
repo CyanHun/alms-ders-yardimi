@@ -169,7 +169,16 @@
     </section>
 
     <section data-page="modul" hidden class="module-page">
+      <header class="mp-head">
+        <div class="mtile" id="mp-icon"></div>
+        <div class="mp-title"><h1 id="mp-title">Modül</h1><span class="muted small" id="mp-sub"></span></div>
+        <div class="seg" id="mp-tabs">
+          <button data-mptab="ana" class="on">Genel</button>
+          <button data-mptab="ayar" id="mp-tab-ayar" hidden>Ayarlar</button>
+        </div>
+      </header>
       <iframe id="module-frame" title="Modül"></iframe>
+      <div class="card mp-settings" id="mp-settings" hidden></div>
     </section>
 
     <section data-page="kayitlar" hidden>
@@ -204,7 +213,7 @@
         <label class="switch"><input type="checkbox" id="s-autolive"><span></span>
           <div><b>Canlı derse otomatik gir</b><small>Ders saati gelince (2 dk önce) ya da ALMS canlı listesinde görününce.</small></div></label>
         <label class="switch"><input type="checkbox" id="s-show"><span></span>
-          <div><b>Ders pencerelerini göster</b><small>Kapalıyken dersler görünmeden oynar (ALMS'de sayıldığı doğrulandı).</small></div></label>
+          <div><b>Ders pencerelerini göster</b><small>Açıkken her ders ayrı bir Microsoft Edge penceresinde açılır (görev çubuğunda görünür). Kapalıyken dersler görünmeden oynar; ALMS'de sayıldığı doğrulandı.</small></div></label>
         <div class="setting-block">
           <div class="row"><label for="s-margin"><b>Ders yüzdesi payı</b></label>
             <input type="number" id="s-margin" min="0" max="30" step="1" class="num"> <span>%</span>

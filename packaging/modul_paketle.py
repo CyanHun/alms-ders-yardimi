@@ -2,6 +2,7 @@
 
 Kullanim: python packaging/modul_paketle.py docs/ornek-modul [cikti.zip]
 """
+import json
 import os
 import sys
 import zipfile
@@ -12,7 +13,8 @@ from desktop.modules import paket  # noqa: E402
 
 def main() -> str:
     src = os.path.abspath(sys.argv[1])
-    out = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else src.rstrip("\\/") + ".zip"
+    ver = json.load(open(os.path.join(src, "module.json"), encoding="utf-8-sig")).get("version", "0.1.0")
+    out = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else f"{src.rstrip(chr(92) + '/')}-{ver}.zip"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for base, dirs, files in os.walk(src):
             dirs[:] = [d for d in dirs if d != "__pycache__"]

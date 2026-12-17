@@ -102,10 +102,7 @@ function render() {
   document.querySelectorAll(".nav").forEach((a) => a.classList.toggle("on", a.dataset.view === view));
   const page = view.startsWith("m-") ? "modul" : view;
   document.querySelectorAll("[data-page]").forEach((p) => p.hidden = p.dataset.page !== page);
-  if (view.startsWith("m-")) {
-    const src = `/modules/${encodeURIComponent(view.slice(2))}/index.html`;
-    if (!$("#module-frame").src.endsWith(src)) $("#module-frame").src = src;
-  }
+  if (view.startsWith("m-")) renderModulePage(view.slice(2));
   // Ders listesinde bolme secilirken (acilir menu odakta) yeniden cizme: secim sifirlanmasin
   if (view === "dersler" && document.activeElement && document.activeElement.tagName === "SELECT") return;
   ({ ozet: renderOzet, bolmeler: renderSlots, dersler: renderLessons, ayarlar: renderSettings, hesap: renderAccount,
@@ -192,13 +189,13 @@ function renderLessons() {
 }
 
 let modsKey = "";
-const modIcon = (m) => m.icon ? `<span class="nicon">${esc(m.icon)}</span>` : '<svg class="ic"><use href="#i-modul"/></svg>';
+const modIcon = (m) => m.iconUrl ? `<img class="nlogo" src="${esc(m.iconUrl)}" alt="">` : m.icon ? `<span class="nicon">${esc(m.icon)}</span>` : '<svg class="ic"><use href="#i-modul"/></svg>';
 const ini = (n) => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toLocaleUpperCase("tr");
 function renderModulesNav() {
   const mods = S.modules || [], key = JSON.stringify(mods);
   if (key === modsKey) return;
   modsKey = key;
-  $("#nav-modules").innerHTML = mods.map((m) => `<a href="#m-${esc(m.id)}" data-view="m-${esc(m.id)}" class="nav">${modIcon(m)}${esc(m.title)}</a>`).join("");
+  $("#nav-modules").innerHTML = mods.map((m) => `<a href="#m-${esc(m.id)}" data-view="m-${esc(m.id)}" class="nav mod" ${m.accent ? `style="--mc:${esc(m.accent)}"` : ""}>${modIcon(m)}${esc(m.title)}</a>`).join("");
 }
 
 function renderUpdateBanner() {
@@ -238,7 +235,16 @@ async function saveSettings(body) {
   try {
     const r = await api("/api/settings", "POST", body);
     toast(r.note || "Ayarlar kaydedildi."); await load();
+    if (r.restartNeeded) await applyWindowMode();
+    return r;
   } catch (e) { toast("Hata: " + e.message); await load(); }
+}
+async function applyWindowMode() {
+  const unsaved = Object.values(S.slots).reduce((a, s) => a + ((s.player || {}).unsavedSeconds || 0), 0);
+  const open = Object.values(S.slots).filter((x) => x.active).length;
+  if (!(await confirmBox(`Pencere ayarı yeni açılan derslerde geçerli olur. ${open} açık dersi şimdi kapatıp ${S.settings.showWindows ? "görünür" : "gizli"} pencerelerle yeniden açalım mı?${unsaved > 30 ? ` ALMS'nin henüz saymadığı toplam ${dur(unsaved)} kaybolur.` : ""}`, "Şimdi uygula", false))) return;
+  toast("Dersler yeniden açılıyor…");
+  await api("/api/windows/apply", "POST", {});
 }
 
 const M = { courses: null, classId: null, items: [], sel: new Set(), loading: false, doneCount: -1, collapsed: new Set(), seen: new Set() };
@@ -469,6 +475,58 @@ $("#acc-form").addEventListener("submit", async (ev) => {
 });
 document.querySelector(".side-foot").addEventListener("click", () => { location.hash = "#hesap"; });
 
+const MP = { id: null, tab: "ana", formKey: "" };
+function renderModulePage(id) {
+  const m = (S.modules || []).find((x) => x.id === id);
+  if (!m) { $("#mp-title").textContent = "Modül bulunamadı"; return; }
+  if (MP.id !== id) {
+    MP.id = id; MP.tab = "ana"; MP.formKey = "";
+    const frame = $("#module-frame");
+    frame.src = `/modules/${encodeURIComponent(id)}/index.html`;
+    frame.onload = () => { try { frame.contentDocument.documentElement.dataset.theme = document.documentElement.dataset.theme; } catch (e) { /* sessiz */ } };
+  }
+  const tile = $("#mp-icon");
+  if (m.accent) tile.style.setProperty("--mc", m.accent);
+  const ic = m.iconUrl ? `<img src="${esc(m.iconUrl)}" alt="">` : m.icon ? esc(m.icon) : '<svg class="ic"><use href="#i-modul"/></svg>';
+  if (tile.innerHTML !== ic) tile.innerHTML = ic;
+  $("#mp-title").textContent = m.title; $("#mp-sub").textContent = `v${m.version}`;
+  $("#mp-tab-ayar").hidden = !m.hasSettings;
+  document.querySelectorAll("[data-mptab]").forEach((b) => b.classList.toggle("on", b.dataset.mptab === MP.tab));
+  $("#module-frame").hidden = MP.tab !== "ana";
+  $("#mp-settings").hidden = MP.tab !== "ayar";
+  try { const f = $("#module-frame").contentDocument; if (f && f.documentElement.dataset.theme !== document.documentElement.dataset.theme) f.documentElement.dataset.theme = document.documentElement.dataset.theme; } catch (e) { /* sessiz */ }
+  if (MP.tab === "ayar" && MP.formKey !== id) loadModuleSettings(id);
+}
+async function loadModuleSettings(id) {
+  MP.formKey = id;
+  const box = $("#mp-settings");
+  try {
+    const r = await api(`/api/modules/${encodeURIComponent(id)}/settings`);
+    let html = "", group = null;
+    for (const f of r.schema) {
+      if ((f.group || "") !== group) { group = f.group || ""; if (group) html += `<div class="fgroup">${esc(group)}</div>`; }
+      const v = r.values[f.key], k = esc(f.key), help = f.help ? `<div class="help">${esc(f.help)}</div>` : "";
+      let input;
+      if (f.type === "toggle") input = `<label class="switch" style="padding:0;border:0;display:inline-grid"><input type="checkbox" data-fk="${k}" ${v ? "checked" : ""}><span></span><div></div></label>`;
+      else if (f.type === "number") input = `<span><input type="number" data-fk="${k}" min="${f.min}" max="${f.max}" step="${f.step}" value="${esc(v)}"> ${esc(f.unit)}</span>`;
+      else if (f.type === "select") input = `<select data-fk="${k}">${f.options.map((o) => `<option value="${esc(o.value)}" ${o.value === v ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>`;
+      else if (f.type === "secret") input = `<span><input type="password" data-fs="${k}" placeholder="${r.secrets[f.key] ? "Kayıtlı (değiştirmek için yaz)" : esc(f.placeholder || "")}" autocomplete="new-password">
+          <span class="secret-state ${r.secrets[f.key] ? "ok" : "muted"}">${r.secrets[f.key] ? "● Windows kasasında kayıtlı" : "kayıtlı değil"}</span>
+          ${r.secrets[f.key] ? `<button class="btn sm danger" data-fclear="${k}" type="button">Sil</button>` : ""}</span>`;
+      else input = `<input type="text" data-fk="${k}" value="${esc(v)}" maxlength="${f.maxLength}" placeholder="${esc(f.placeholder || "")}">`;
+      html += `<div class="fld"><label>${esc(f.label)}</label><div>${input}</div>${help}</div>`;
+    }
+    box.innerHTML = html + '<div class="row" style="margin-top:14px"><button class="btn primary" id="mp-save">Kaydet</button></div>';
+  } catch (e) { box.textContent = "Ayarlar alınamadı: " + e.message; }
+}
+async function saveModuleSettings() {
+  const values = {}, secrets = {};
+  document.querySelectorAll("#mp-settings [data-fk]").forEach((el) => { values[el.dataset.fk] = el.type === "checkbox" ? el.checked : el.value; });
+  document.querySelectorAll("#mp-settings [data-fs]").forEach((el) => { if (el.value) secrets[el.dataset.fs] = el.value; });
+  await api(`/api/modules/${encodeURIComponent(MP.id)}/settings`, "POST", { values, secrets });
+  toast("Modül ayarları kaydedildi."); MP.formKey = ""; loadModuleSettings(MP.id);
+}
+
 const MD = { list: [], catalog: [], sel: null, tab: "kurulu", dir: "" };
 async function loadModules() {
   try {
@@ -497,11 +555,11 @@ function renderModules() {
     rows = (MD.catalog.filter((c) => !q || (c.title + c.description).toLocaleLowerCase("tr").includes(q)).map((c) => `<div class="cat-card">
       <div class="mtile"><svg class="ic"><use href="#i-modul"/></svg></div><div><b>${esc(c.title)}</b> <span class="chip warn">${esc(c.status)}</span>
       <div class="muted small" style="margin-top:4px">${esc(c.description)}</div></div></div>`).join("")) || '<span class="muted">Şimdilik önerilen modül yok.</span>';
-    rows += '<p class="fine">Kendi modülünü yazmak için docs/moduller.md dosyasına bak. Modüller bu uygulamaya .zip paketi olarak eklenir.</p>';
+    rows += '<p class="fine">Kendi modülünü yazmak için docs/moduller klasöründeki belgelere bak. Modüller bu uygulamaya .zip paketi olarak eklenir.</p>';
   }
   if ($("#mod-rows").innerHTML !== rows) $("#mod-rows").innerHTML = rows;
   const m = MD.list.find((x) => x.id === MD.sel);
-  const detail = m ? `<div class="md-head"><div class="mtile big">${modIcon(m)}</div>
+  const detail = m ? `<div class="md-head"><div class="mtile big" ${m.accent ? `style="--mc:${esc(m.accent)}"` : ""}>${m.iconUrl ? `<img src="${esc(m.iconUrl)}" alt="">` : m.icon ? esc(m.icon) : modIcon(m)}</div>
       <div><h2>${esc(m.title)}</h2><div class="sub"><span>v${esc(m.version)}</span>${m.author ? `<span>${esc(m.author)}</span>` : ""}${modChips(m)}</div></div></div>
     <div class="md-acts">
       ${m.hasPage ? `<button class="btn primary" data-modopen="${esc(m.id)}" ${m.running ? "" : "disabled"}><svg class="ic"><use href="#i-play"/></svg>Aç</button>` : ""}
@@ -512,6 +570,8 @@ function renderModules() {
         <dt>Kimlik</dt><dd>${esc(m.id)}</dd><dt>Sürüm</dt><dd>${esc(m.version)}</dd><dt>Yazar</dt><dd>${esc(m.author || "–")}</dd>
         <dt>Kaynak</dt><dd>${m.builtin ? "Uygulamayla gelir" : "Sonradan eklendi"}</dd>
         <dt>API uçları</dt><dd>${m.apiCount}</dd><dt>Sayfa</dt><dd>${m.hasPage ? "Var (sol menüde görünür)" : "Yok"}</dd>
+        ${m.license ? `<dt>Lisans</dt><dd>${esc(m.license)}</dd>` : ""}${m.credits ? `<dt>Kaynak</dt><dd>${esc(m.credits)}</dd>` : ""}
+        <dt>Ayarlar</dt><dd>${m.hasSettings ? "Var (modül sayfasında Ayarlar sekmesi)" : "Yok"}</dd>
         ${m.homepage ? `<dt>Adres</dt><dd>${esc(m.homepage)}</dd>` : ""}<dt>Konum</dt><dd>${esc(m.path)}</dd></dl></div>
       <div><h3>İzinler</h3>${m.permissions.length ? `<ul class="md-perms">${m.permissions.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : '<span class="muted">Modül bir izin belirtmemiş.</span>'}</div></div>
     ${m.error ? `<div class="md-note">Modül yüklenemedi: ${esc(m.error)}</div>` : ""}
@@ -653,6 +713,14 @@ document.addEventListener("click", async (ev) => {
     else if (t.dataset.modtab) { MD.tab = t.dataset.modtab; renderModules(); return; }
     else if (t.dataset.modsel) { MD.sel = t.dataset.modsel; renderModules(); return; }
     else if (t.id === "mod-add") { $("#mod-file").click(); return; }
+    else if (t.dataset.mptab) { MP.tab = t.dataset.mptab; render(); return; }
+    else if (t.id === "mp-save") await saveModuleSettings();
+    else if (t.dataset.fclear) {
+      if (await confirmBox("Bu gizli bilgi Windows kasasından silinsin mi?", "Sil")) {
+        await api(`/api/modules/${encodeURIComponent(MP.id)}/settings`, "POST", { clearSecrets: [t.dataset.fclear] });
+        MP.formKey = ""; loadModuleSettings(MP.id);
+      }
+    }
     else if (t.dataset.modopen) { location.hash = "#m-" + t.dataset.modopen; return; }
     else if (t.dataset.modtoggle) {
       const on = t.dataset.on === "1";

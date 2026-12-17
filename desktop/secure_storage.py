@@ -104,6 +104,25 @@ class SecureStorage(Storage):
         if username:
             self.remove_account(username)
 
+    # --- modullerin 'secret' ayarlari (ayni kasa, ayri servis adi)
+    def _module_service(self, module_id: str) -> str:
+        return f"Cyan Ders Yardimcisi Modul {module_id}"
+
+    def get_module_secret(self, module_id: str, key: str) -> str:
+        try:
+            return self.kr.get_password(self._module_service(module_id), key) or ""
+        except Exception:
+            return ""
+
+    def set_module_secret(self, module_id: str, key: str, value: str) -> None:
+        if value:
+            self.kr.set_password(self._module_service(module_id), key, value)
+        else:
+            try:
+                self.kr.delete_password(self._module_service(module_id), key)
+            except Exception:
+                pass
+
     def forget_all(self) -> None:
         """Kayitli tum hesaplari kasadan ve listeden siler (kaldirma sirasinda)."""
         for a in self._accounts_doc()["accounts"]:
