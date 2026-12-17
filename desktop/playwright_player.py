@@ -60,6 +60,8 @@ class _Slot:
 
 
 class PlaywrightPlayer(Player):
+    max_slots = 8
+
     def __init__(self, slot_count: int = 1, headless: bool = True, channels=("msedge", "chrome"),
                  flush_wait_s: float = 5.0, viewport=(960, 540)):
         self.slot_count = slot_count

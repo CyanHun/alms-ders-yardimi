@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALMS Ders İzleme</title>
+<link rel="stylesheet" href="/ui/app.css">
+</head>
+<body>
+
+<!-- ============================== GIRIS ============================== -->
+<section id="login-view" class="login-wrap" hidden>
+  <form class="login-card" id="login-form" autocomplete="off">
+    <div class="brand"><span class="logo">▶</span> ALMS Ders İzleme</div>
+    <p class="muted">Kapadokya Üniversitesi uzaktan eğitim hesabınla giriş yap.</p>
+    <label for="l-user">Öğrenci numarası</label>
+    <input id="l-user" inputmode="numeric" autocomplete="username" required>
+    <label for="l-pass">Şifre</label>
+    <input id="l-pass" type="password" autocomplete="current-password" required>
+    <div class="err" id="l-err" hidden></div>
+    <button class="btn primary wide" id="l-btn" type="submit">Giriş yap</button>
+    <p class="fine">🔒 Şifren bu bilgisayarda Windows Kimlik Bilgisi Yöneticisi'nde şifreli saklanır ve sadece ALMS'ye gönderilir.</p>
+  </form>
+</section>
+
+<!-- ============================== UYGULAMA ============================== -->
+<div id="app-view" class="app" hidden>
+  <nav class="side">
+    <div class="brand"><span class="logo">▶</span> ALMS Ders İzleme</div>
+    <a href="#ozet" data-view="ozet" class="nav">📊 Özet</a>
+    <a href="#bolmeler" data-view="bolmeler" class="nav">🖥️ Bölmeler <span class="pill" id="nav-slots"></span></a>
+    <a href="#dersler" data-view="dersler" class="nav">📚 Dersler <span class="pill" id="nav-todo"></span></a>
+    <a href="#materyaller" data-view="materyaller" class="nav">📁 Materyaller</a>
+    <a href="#kayitlar" data-view="kayitlar" class="nav">📜 Kayıtlar</a>
+    <a href="#ayarlar" data-view="ayarlar" class="nav">⚙️ Ayarlar</a>
+    <a href="#hesap" data-view="hesap" class="nav">👤 Hesap</a>
+    <div class="side-foot">
+      <div class="who"><b id="who-name">—</b><span id="who-no" class="muted"></span></div>
+      <div class="status"><span class="dot" id="run-dot"></span><span id="run-text">Hazırlanıyor</span></div>
+      <div class="muted small" id="app-ver"></div>
+    </div>
+  </nav>
+
+  <main class="main">
+    <div class="banner warn" id="demo-banner" hidden>DEMO modu: sahte verilerle çalışıyor, ALMS'ye bağlanılmıyor.</div>
+    <div class="banner err" id="login-banner" hidden></div>
+    <div class="toast" id="toast" hidden></div>
+
+    <!-- OZET -->
+    <section data-page="ozet">
+      <header class="page-head"><h1>Özet</h1>
+        <div class="actions"><button class="btn" data-act="sync">🔄 Yüzdeleri güncelle</button></div></header>
+      <div class="kpis">
+        <div class="kpi"><span>Toplam ders</span><b id="k-total">–</b></div>
+        <div class="kpi ok"><span>Tamamlanan</span><b id="k-done">–</b></div>
+        <div class="kpi warn"><span>İzlenecek</span><b id="k-todo">–</b></div>
+        <div class="kpi"><span>Açık bölme</span><b id="k-slots">–</b></div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h2>Sıradaki canlı ders</h2>
+          <div id="next-live" class="muted">Planlanmış canlı ders yok.</div>
+        </div>
+        <div class="card">
+          <h2>Otomasyon</h2>
+          <ul class="checks" id="auto-summary"></ul>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Ders bazında ilerleme</h2>
+        <div id="course-progress"></div>
+      </div>
+    </section>
+
+    <!-- BOLMELER -->
+    <section data-page="bolmeler" hidden>
+      <header class="page-head"><h1>Bölmeler</h1>
+        <div class="actions">
+          <button class="btn primary" data-act="fill">⚡ Boş bölmeleri doldur</button>
+          <button class="btn danger" data-act="close-all">Tümünü kapat</button>
+        </div></header>
+      <p class="muted small">ALMS izlemeyi 5 dk 10 sn'lik tam bloklarla sayar; bir bölmeyi kapatınca o bloğun yarım kalan kısmı sayılmaz.</p>
+      <div class="slots" id="slots"></div>
+    </section>
+
+    <!-- DERSLER -->
+    <section data-page="dersler" hidden>
+      <header class="page-head"><h1>Dersler</h1>
+        <div class="actions"><button class="btn" data-act="refresh">📋 Listeyi yenile</button></div></header>
+      <div class="filters">
+        <div class="seg" id="lesson-filter">
+          <button data-f="todo" class="on">Eksik</button><button data-f="upcoming">Yaklaşan</button>
+          <button data-f="done">Tamamlanan</button><button data-f="all">Tümü</button>
+        </div>
+        <input id="lesson-q" type="search" placeholder="Ders ya da hafta ara…">
+      </div>
+      <div id="lessons"></div>
+    </section>
+
+    <!-- MATERYALLER -->
+    <section data-page="materyaller" hidden>
+      <header class="page-head"><h1>Materyaller</h1></header>
+      <div class="card empty">
+        <p><b>Yakında (Aşama 4).</b> Derslerin dokümanlarını seçip indirebileceksin:</p>
+        <ul><li>Her ders kendi adındaki klasöre iner, istersen haftalara ayrılır.</li>
+          <li>Ana klasör uygulamanın "İndirilenler" klasörü ya da senin seçtiğin bir yer (örn. Windows İndirilenler).</li>
+          <li>Uygulama kendi kendine hiçbir şey indirmez; sadece seçtiklerin iner.</li></ul>
+      </div>
+    </section>
+
+    <!-- KAYITLAR -->
+    <section data-page="kayitlar" hidden>
+      <header class="page-head"><h1>Kayıtlar</h1>
+        <div class="actions">
+          <select id="log-level"><option value="info">Önemli olanlar</option><option value="all">Hepsi</option>
+            <option value="error">Uyarı / hata</option></select>
+          <label class="inline"><input type="checkbox" id="log-auto" checked> Canlı</label>
+        </div></header>
+      <pre class="logs" id="logs">Yükleniyor…</pre>
+    </section>
+
+    <!-- AYARLAR -->
+    <section data-page="ayarlar" hidden>
+      <header class="page-head"><h1>Ayarlar</h1></header>
+      <div class="card">
+        <h2>Aynı anda kaç ders?</h2>
+        <div class="row">
+          <input type="range" id="s-slots" min="1" max="8" step="1">
+          <b class="big" id="s-slots-val">–</b>
+          <button class="btn" id="s-slots-suggest">Önerileni kullan</button>
+        </div>
+        <p class="muted" id="s-sys"></p>
+      </div>
+      <div class="card">
+        <h2>İzleme</h2>
+        <label class="switch"><input type="checkbox" id="s-autonext"><span></span>
+          <div><b>7/24 otomatik</b><small>Boş bölmeleri eksik derslerle doldur, biten dersin yerine sıradakini aç.</small></div></label>
+        <label class="switch"><input type="checkbox" id="s-autolive"><span></span>
+          <div><b>Canlı derse otomatik gir</b><small>Ders saati gelince (2 dk önce) ya da ALMS canlı listesinde görününce.</small></div></label>
+        <label class="switch"><input type="checkbox" id="s-show"><span></span>
+          <div><b>Ders pencerelerini göster</b><small>Kapalıyken dersler görünmeden oynar (ALMS'de sayıldığı doğrulandı).</small></div></label>
+        <div class="row">
+          <label for="s-margin"><b>Güvenlik payı</b> <small class="muted">ders kriterinin üstüne eklenen yüzde</small></label>
+          <input type="number" id="s-margin" min="0" max="30" step="1" class="num"> <span>%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- HESAP -->
+    <section data-page="hesap" hidden>
+      <header class="page-head"><h1>Hesap</h1></header>
+      <div class="card">
+        <dl class="kv">
+          <dt>Ad</dt><dd id="a-name">–</dd>
+          <dt>Öğrenci no</dt><dd id="a-no">–</dd>
+          <dt>Okul</dt><dd>Kapadokya Üniversitesi</dd>
+          <dt>Şifre</dt><dd>Windows Kimlik Bilgisi Yöneticisi'nde (şifreli)</dd>
+        </dl>
+        <button class="btn danger" id="logout-btn">Çıkış yap ve şifreyi bu bilgisayardan sil</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="confirm"><form method="dialog" class="dlg">
+  <p id="confirm-text"></p>
+  <div class="actions"><button value="no" class="btn">Vazgeç</button><button value="yes" class="btn danger" id="confirm-yes">Kapat</button></div>
+</form></dialog>
+
+<script src="/ui/app.js"></script>
+</body>
+</html>

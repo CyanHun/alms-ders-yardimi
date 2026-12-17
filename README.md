@@ -17,11 +17,22 @@ Sürüm notları: [CHANGELOG.md](CHANGELOG.md)
 |---|---|
 | `almscore/` | Ortak çekirdek: `client.py` (ALMS API), `lessons.py` (tamamlanma kuralları), `engine.py` (bölme motoru), `storage.py` (ayar/hesap dosyaları) |
 | `panel/` | VDS paneli: web sunucusu (`server.py`), Chromium/Xvfb oynatıcısı (`vds_player.py`), arayüz (`static/index.html`), çerez eklentisi (`ext/`) |
-| `desktop/` | Masaüstü (Windows) parçaları: Playwright/Edge oynatıcısı, bölme sayısı önerisi. Deneme: `python -m desktop.try_player linkler.txt 5` |
+| `desktop/` | Masaüstü uygulaması: `app.py` (başlatıcı), `app_server.py` (yerel API), `ui/` (arayüz), `playwright_player.py` (Edge oynatıcısı), `secure_storage.py` (Windows şifre kasası), `resources.py` (bölme önerisi), `demo.py` |
 | `docs/` | Ölçüm notları (`perculus-sayim.md`: ALMS izlemeyi nasıl sayıyor) |
 | `tests/` | Birim testleri (ağ ve tarayıcı gerektirmez): `python -m pytest tests` |
 | `auth/` | Panelin giriş sayfası ve oturum çerezi (systemd servisi) |
 | `nginx/` | Örnek nginx ayarı (`PANEL_ALAN_ADI`, `SUNUCU_IP` yer tutucularıyla) |
+
+## Masaüstü uygulaması (Windows, geliştirme sürümü)
+```powershell
+python -m venv venv
+venv\Scripts\pip install -r desktop\requirements.txt
+venv\Scripts\python -m desktop.app            # uygulama penceresi
+venv\Scripts\python -m desktop.app --demo     # sahte verilerle (ALMS'ye bağlanmaz)
+```
+- Tarayıcı olarak bilgisayardaki **Edge** (yoksa Chrome) kullanılır; `playwright install` gerekmez.
+- ALMS şifresi **Windows Kimlik Bilgisi Yöneticisi**'nde saklanır (dosyaya yazılmaz). Ayarlar ve kayıtlar: `%APPDATA%\ALMS Ders İzleme`.
+- Yerel sunucu sadece `127.0.0.1`'i dinler ve her açılışta üretilen rastgele bir anahtarla korunur.
 
 ## Kurulum (Ubuntu VDS)
 ```bash

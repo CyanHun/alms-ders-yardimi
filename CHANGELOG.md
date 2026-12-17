@@ -1,5 +1,18 @@
 # Sürüm notları
 
+## Yayınlanmadı (dal: asama3-arayuz) — masaüstü 0.3.0
+
+### Aşama 3: masaüstü uygulaması
+- `python -m desktop.app`: kendi penceresinde (pywebview/WebView2) açılan uygulama; `--demo`, `--tarayici`.
+- Yeni arayüz: giriş, Özet (sayılar, sıradaki canlı ders geri sayımı, ders bazında ilerleme), Bölmeler (sayaç,
+  bu oturum, ALMS'nin henüz saymadığı süre, hedef çizgisi, kapatırken kayıp uyarısı), Dersler (filtre, arama, bölmede aç),
+  Ayarlar (1–8 bölme + bilgisayara göre öneri, 7/24, canlı ders, pencereleri göster, pay), Kayıtlar, Hesap.
+- ALMS şifresi Windows Kimlik Bilgisi Yöneticisi'nde; çıkış yapınca kasadan silinir.
+- Yerel API: sadece 127.0.0.1, her açılışta rastgele anahtar, Host denetimi.
+- Motor: bölme sayısı çalışırken değişebilir (kalıcı); hesap yokken döngü bekler; kapanışta oynatıcı düzgün kapanır.
+- Girişten sonra 7/24 mod bölmeleri hemen doldurur.
+- 58 birim testi.
+
 ## Yayınlanmadı (dal: asama2-oynatici)
 
 ### Aşama 2: masaüstü oynatıcısı

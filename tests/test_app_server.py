@@ -1,0 +1,71 @@
+"""Yerel API sunucusu: anahtar ve Host korumasi, demo ile uctan uca."""
+import asyncio
+
+import aiohttp
+
+from almscore import Engine
+from desktop.app import MemoryKeyring
+from desktop.app_server import AppServer
+from desktop.demo import DemoClient, DemoPlayer
+from desktop.secure_storage import SecureStorage
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+async def _with_server(tmp_path, fn):
+    storage = SecureStorage(str(tmp_path), MemoryKeyring())
+    engine = Engine(DemoClient(storage), DemoPlayer(), storage)
+    await engine.start(run_loop=False)
+    srv = AppServer(engine, storage, demo=True)
+    await srv.start(0)
+    base = f"http://127.0.0.1:{srv.port}"
+    try:
+        async with aiohttp.ClientSession() as http:
+            return await fn(srv, base, http)
+    finally:
+        await srv.stop()
+        await engine.stop()
+
+
+def test_anahtarsiz_api_reddedilir(tmp_path):
+    async def fn(srv, base, http):
+        async with http.get(base + "/api/state") as r:
+            assert r.status == 401
+        async with http.get(base + "/api/state", headers={"X-App-Token": "yanlis"}) as r:
+            assert r.status == 401
+        async with http.get(base + "/api/state", headers={"X-App-Token": srv.token}) as r:
+            assert r.status == 200
+    run(_with_server(tmp_path, fn))
+
+
+def test_yabanci_host_reddedilir(tmp_path):
+    async def fn(srv, base, http):
+        async with http.get(base + "/", headers={"Host": "kotu-site.com"}) as r:
+            assert r.status == 403
+    run(_with_server(tmp_path, fn))
+
+
+def test_demo_giris_doldurma_ayar_cikis(tmp_path):
+    async def fn(srv, base, http):
+        h = {"X-App-Token": srv.token}
+        async with http.post(base + "/api/login", json={"username": "26900000", "password": "yanlis"}, headers=h) as r:
+            assert r.status == 400
+        async with http.post(base + "/api/login", json={"username": "26900000", "password": "x"}, headers=h) as r:
+            assert r.status == 200
+        await asyncio.sleep(0.3)  # giristen sonra 7/24 mod bolmeleri kendiliginden doldurur
+        async with http.post(base + "/api/fill", json={}, headers=h) as r:
+            assert (await r.json())["opened"] == []  # zaten dolu
+        async with http.get(base + "/api/state", headers=h) as r:
+            st = await r.json()
+            assert st["app"]["loggedIn"] and st["slots"]["1"]["player"]["playing"]
+        async with http.post(base + "/api/settings", json={"slotCount": 2}, headers=h) as r:
+            assert (await r.json())["settings"]["slotCount"] == 2
+        async with http.post(base + "/api/settings", json={"slotCount": 99}, headers=h) as r:
+            assert r.status == 400
+        async with http.post(base + "/api/logout", json={}, headers=h) as r:
+            assert r.status == 200
+        async with http.get(base + "/api/state", headers=h) as r:
+            assert (await r.json())["app"]["loggedIn"] is False
+    run(_with_server(tmp_path, fn))

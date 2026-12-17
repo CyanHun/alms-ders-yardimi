@@ -15,6 +15,8 @@ def run(coro):
 
 
 class FakePlayer(Player):
+    max_slots = 8
+
     def __init__(self, n=4):
         self.slot_count = n
         self.open_calls = []
@@ -309,7 +311,8 @@ def test_ayarlar_dogrulanir_ve_kalici(tmp_path):
         run(eng.update_settings({"marginPct": "abc"}))
     run(eng.update_settings({"marginPct": 5, "autoLive": True, "autoNext": False}))
     eng2, _, _ = make(tmp_path, [])
-    assert eng2.settings_public() == {"autoNext": False, "autoLive": True, "marginPct": 5.0}
+    assert eng2.settings_public() == {"autoNext": False, "autoLive": True, "marginPct": 5.0, "slotCount": 4,
+                                      "maxSlots": 8}
 
 
 def test_hesap_degisince_eski_dersler_unutulur(tmp_path):
@@ -339,3 +342,44 @@ def test_state_yapisi(tmp_path):
     assert set(st["summary"]) >= {"total", "completed", "incomplete", "incompleteReplayable", "lastScanTs",
                                   "lastSyncTs", "courseCount"}
     assert set(st["slots"][1]) == {"slot", "position", "active", "elapsedMin", "noGainMin", "lesson"}
+
+
+# ---------------------------------------------------------------- bolme sayisi
+def test_bolme_sayisi_artar_ve_yeni_bolmeler_dolar(tmp_path):
+    eng, client, player = make(tmp_path, [vc(str(i)) for i in range(6)], n=2)
+    run(eng.scan())
+    run(eng.fill())
+    run(eng.update_settings({"slotCount": 5}))
+    assert eng.slot_ids == [1, 2, 3, 4, 5] and player.slot_count == 5
+    assert len(run(eng.fill())["opened"]) == 3
+
+
+def test_bolme_sayisi_azalinca_fazlalar_kapanir(tmp_path):
+    eng, client, player = make(tmp_path, [vc(str(i)) for i in range(6)], n=4)
+    run(eng.scan())
+    run(eng.fill())
+    run(eng.update_settings({"slotCount": 2}))
+    assert eng.slot_ids == [1, 2] and set(eng.slots) == {1, 2}
+    assert player.alive[3] is False and player.alive[4] is False
+    assert eng.slots[1]["active"] and eng.slots[2]["active"]
+
+
+def test_bolme_sayisi_siniri_ve_kalicilik(tmp_path):
+    eng, _, _ = make(tmp_path, [])
+    with pytest.raises(ValueError):
+        run(eng.update_settings({"slotCount": 9}))
+    with pytest.raises(ValueError):
+        run(eng.update_settings({"slotCount": 0}))
+    run(eng.update_settings({"slotCount": 6}))
+    eng2, _, p2 = make(tmp_path, [])
+    assert eng2.slot_ids == list(range(1, 7)) and p2.slot_count == 6
+
+
+def test_kayitli_sayi_oynaticinin_sinirini_asamaz(tmp_path):
+    eng, _, _ = make(tmp_path, [])
+    run(eng.update_settings({"slotCount": 8}))
+    client = FakeClient([])
+    vds = FakePlayer(4)
+    vds.max_slots = 4  # VDS: 2x2
+    eng2 = Engine(client, vds, Storage(str(tmp_path)))
+    assert eng2.slot_ids == [1, 2, 3, 4]

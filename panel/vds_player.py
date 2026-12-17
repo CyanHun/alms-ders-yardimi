@@ -89,6 +89,7 @@ def capture_screen(path: str, shot_dir: str, keep: int = 60) -> bool:
 
 class XvfbChromiumPlayer(Player):
     slot_count = 4
+    max_slots = 4  # 1920x1080 ekranda 2x2
 
     def __init__(self, shot_dir: str):
         self.shot_dir = shot_dir

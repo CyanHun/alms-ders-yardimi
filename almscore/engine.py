@@ -36,6 +36,8 @@ class Player(abc.ABC):
 
     #: kac bolme var (VDS: 4, masaustu: kullanici secer)
     slot_count: int = 4
+    #: en fazla kac bolme desteklenir (VDS: 4 = 2x2 ekran, masaustu: 8)
+    max_slots: int = 4
 
     def slot_label(self, slot: int) -> str:
         return f"Bölme {slot}"
@@ -66,13 +68,15 @@ class Engine:
         self.client = client
         self.player = player
         self.storage = storage
+        st = storage.load_settings()
+        n = int(st.get("slotCount") or player.slot_count)
+        player.slot_count = max(1, min(n, player.max_slots))
         self.slot_ids = list(range(1, player.slot_count + 1))
         self.slots: Dict[int, Dict[str, Any]] = {s: _empty_slot() for s in self.slot_ids}
         self.cached_lessons: List[Dict[str, Any]] = []
         self.courses: List[Dict[str, str]] = storage.load_courses(client.username)
         self.last_scan_ts = 0.0
         self.last_sync_ts = 0.0
-        st = storage.load_settings()
         self.auto_next = bool(st.get("autoNext", True))
         self.auto_live = bool(st.get("autoLive", True))
         self.margin_pct = float(st.get("marginPct", 0.0))
@@ -104,15 +108,43 @@ class Engine:
             self._task.cancel()
         for s in self.slot_ids:
             await self.close_slot(s)
+        await self.player.shutdown()  # oynatici kapanmayi bitirsin (masaustu: duraklat + son veri)
         await self.client.close()
 
     # ------------------------------------------------------------------ ayarlar
     def settings_public(self) -> Dict[str, Any]:
-        return {"autoNext": self.auto_next, "autoLive": self.auto_live, "marginPct": self.margin_pct}
+        return {"autoNext": self.auto_next, "autoLive": self.auto_live, "marginPct": self.margin_pct,
+                "slotCount": len(self.slot_ids), "maxSlots": self.player.max_slots}
+
+    def _settings_to_save(self) -> Dict[str, Any]:
+        st = self.settings_public()
+        st.pop("maxSlots", None)
+        return st
+
+    async def resize(self, n: int) -> None:
+        """Bolme sayisini degistirir. Azalirsa fazla bolmeler kapanir (once en sondakiler)."""
+        n = max(1, min(int(n), self.player.max_slots))
+        if n == len(self.slot_ids):
+            return
+        for s in [x for x in self.slot_ids if x > n]:
+            await self.close_slot(s)
+            self.slots.pop(s, None)
+        self.player.slot_count = n
+        self.slot_ids = list(range(1, n + 1))
+        for s in self.slot_ids:
+            self.slots.setdefault(s, _empty_slot())
+        log.info(f"Bolme sayisi: {n}")
 
     async def update_settings(self, body: Dict[str, Any]) -> Dict[str, Any]:
         """Ayarlari degistirir ve kaydeder. Gecersiz deger icin ValueError (mesaj kullaniciya gosterilir)."""
         margin_changed = False
+        if "slotCount" in body:
+            try:
+                n = int(body["slotCount"])
+            except (TypeError, ValueError):
+                raise ValueError("Bölme sayısı bir tam sayı olmalı.")
+            if not 1 <= n <= self.player.max_slots:
+                raise ValueError(f"Bölme sayısı 1 ile {self.player.max_slots} arasında olmalı.")
         if "marginPct" in body:
             try:
                 t = float(body["marginPct"])
@@ -126,7 +158,9 @@ class Engine:
             self.auto_next = bool(body["autoNext"])
         if "autoLive" in body:
             self.auto_live = bool(body["autoLive"])
-        self.storage.save_settings(self.settings_public())
+        if "slotCount" in body:
+            await self.resize(int(body["slotCount"]))
+        self.storage.save_settings(self._settings_to_save())
         log.info(f"Ayarlar degisti: {self.settings_public()}")
         if margin_changed:
             try:
@@ -467,6 +501,8 @@ class Engine:
     # ------------------------------------------------------------------ ana dongu
     async def tick(self, n: int) -> None:
         """Dakikada bir calisan tek tur (testlerde dogrudan cagrilabilir)."""
+        if not (self.client.username and self.client.password):
+            return  # hesap girilmemis (masaustunde ilk acilis / cikis yapilmis)
         try:
             if self.auto_live:
                 await self.check_live_list()
@@ -489,11 +525,14 @@ class Engine:
     async def run(self, first_delay: float = 5, period: float = 60) -> None:
         # Acilista (or. sunucu yeniden basladiktan sonra) bolmeleri hemen doldur
         await asyncio.sleep(first_delay)
-        try:
-            self.refresh_alive()
-            await self.auto_fill()
-        except Exception as e:
-            log.error(f"Acilis doldurma hatasi: {e}")
+        if self.client.username and self.client.password:
+            try:
+                self.refresh_alive()
+                await self.auto_fill()
+            except Exception as e:
+                log.error(f"Acilis doldurma hatasi: {e}")
+        else:
+            log.info("Hesap girilmemis: giris yapilinca baslanacak")
         n = 0
         while True:
             await asyncio.sleep(period)
