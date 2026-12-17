@@ -12,12 +12,12 @@
   --glow: 0 0 0 1px rgba(34, 211, 238, .25), 0 8px 30px -10px rgba(34, 211, 238, .45);
   --shadow: 0 10px 40px -18px rgba(0, 0, 0, .8);
   --blur: blur(16px) saturate(140%);
-  --space: radial-gradient(1200px 700px at 85% -10%, rgba(34, 211, 238, .16), transparent 60%),
-           radial-gradient(900px 600px at -10% 110%, rgba(129, 92, 255, .18), transparent 60%),
-           radial-gradient(600px 400px at 40% 60%, rgba(14, 165, 233, .07), transparent 70%);
-  --stars: .55;
+  --space: radial-gradient(900px 600px at -10% 110%, rgba(129, 92, 255, .10), transparent 60%);
+  --stars: .35;
+  --bgimg: url("marka/galaksi.svg");
   color-scheme: dark;
 }
+[data-theme]:not([data-theme="galaksi"]) { --bgimg: none; }
 [data-theme="gece"] {
   --bg: #0b1016; --bg2: #0b1016; --surface: #121a24; --surface-solid: #121a24; --surface-2: #17212e;
   --line: #1f2b3a; --line-strong: #2a3a4f; --space: none; --stars: 0; --blur: none;
@@ -58,7 +58,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {
-  background: var(--space), linear-gradient(180deg, var(--bg), var(--bg2)); background-attachment: fixed;
+  background: var(--bgimg) center / cover no-repeat fixed, var(--space), linear-gradient(180deg, var(--bg), var(--bg2)) fixed;
   color: var(--text); font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   font-feature-settings: "tnum"; -webkit-font-smoothing: antialiased;
 }
@@ -99,7 +99,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 
 /* ---------- marka */
 .brand { display: flex; align-items: center; gap: 11px; }
-.brand .logo { width: 34px; height: 34px; filter: drop-shadow(0 0 10px rgba(34, 211, 238, .45)); }
+.brand .logo { width: 36px; height: 36px; filter: drop-shadow(0 0 6px rgba(34, 211, 238, .55)); }
 .brand b { display: block; font-size: 17px; letter-spacing: .08em; text-transform: uppercase;
   background: linear-gradient(90deg, #a5f3fc, var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .brand span { display: block; font-size: 11px; color: var(--muted); letter-spacing: .14em; text-transform: uppercase; margin-top: -2px; }
@@ -109,7 +109,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 .login-wrap { position: relative; z-index: 1; min-height: 100%; display: grid; place-items: center; padding: 24px; }
 .login-card { width: 100%; max-width: 400px; background: var(--surface); backdrop-filter: var(--blur); border: 1px solid var(--line-strong);
   border-radius: 22px; padding: 34px; box-shadow: var(--shadow), 0 0 80px -30px rgba(34, 211, 238, .35); }
-.big-brand .logo { width: 44px; height: 44px; } .big-brand b { font-size: 20px; }
+.big-brand .logo { width: 52px; height: 52px; } .big-brand b { font-size: 20px; }
 .login-title { font-size: 22px; margin: 26px 0 4px; }
 .login-card label { display: block; margin: 16px 0 7px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .login-card input { width: 100%; padding: 11px 13px; }

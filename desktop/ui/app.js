@@ -10,7 +10,7 @@ window.TOKEN = TOKEN; // modul sayfalari (ayni kaynak iframe) API'ye bununla eri
 
 // ---------------------------------------------------------------- temalar
 const THEMES = [
-  { id: "galaksi", name: "Galaksi", note: "Cyan nebula, yıldızlar", bg: "radial-gradient(circle at 80% 10%,#0e7490,transparent 55%),radial-gradient(circle at 10% 100%,#4c1d95,transparent 55%),#050816", card: "rgba(17,25,52,.8)", acc: "#22d3ee" },
+  { id: "galaksi", name: "Galaksi", note: "Samanyolu, yıldızlar", bg: "url(/ui/marka/galaksi.svg) 70% 50% / cover,#050816", card: "rgba(17,25,52,.8)", acc: "#22d3ee" },
   { id: "gece", name: "Cyan Gece", note: "Sade ve düz", bg: "#0b1016", card: "#121a24", acc: "#22d3ee" },
   { id: "nebula", name: "Nebula", note: "Mor–cyan uzay", bg: "radial-gradient(circle at 85% 0%,#a21caf,transparent 55%),radial-gradient(circle at 0% 100%,#0891b2,transparent 55%),#0a0618", card: "rgba(32,18,66,.8)", acc: "#22d3ee" },
   { id: "okyanus", name: "Okyanus", note: "Koyu turkuaz", bg: "radial-gradient(circle at 90% 0%,#0f766e,transparent 55%),#021417", card: "#062a31", acc: "#2dd4bf" },
