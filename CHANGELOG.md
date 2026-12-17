@@ -1,5 +1,14 @@
 # Sürüm notları
 
+## Masaüstü 0.8.0 — 18.12.2026
+- Modüller: sol menüde modülün kendi logosu ve rengi; modül sayfasında **Genel / Ayarlar** sekmeleri; `module.json` ayar şemasından
+  otomatik Ayarlar formu; gizli alanlar (şifre vb.) Windows kasasında; arka plan görevi (`ctx.add_background`). Belgeler: `docs/moduller/`.
+- **GSB Pulse modülü** (`moduller/gsb-pulse`): KYK/GSB yurt Wi-Fi'ı için bağlan, canlı kota, günlük bütçe, başka cihazı çıkarma, otomatik pilot,
+  kota geçmişi. UruxUs/gsb-pulse (MIT) projesinden esinlenilerek yeniden yazıldı.
+- Düzeltme: "Ders pencerelerini göster" açık derslerin tarayıcısında uygulanmıyordu; artık dersleri yeniden açmayı önerip hemen uyguluyor.
+- Düzeltme: kaldırırken tüm kayıtlı hesapların şifresi kasadan silinir; modül silinince modülün gizli bilgileri de silinir.
+- Aşama dalları `main`'e birleştirildi; MIT lisansı eklendi.
+
 ## Masaüstü 0.7.0 — 18.12.2026 (Cyan Ders Yardımcısı)
 - Çoklu hesap: hesap ekle, hesaplar arasında geç, kaldır. Hesap değişince açık dersler kapanır, indirmeler iptal edilir.
 - Modüller sayfası: kur, aç/kapat, sil; sürüm, yazar, izinler. `.zip` paketi eklemeden önce kod çalıştırılmadan incelenir.
