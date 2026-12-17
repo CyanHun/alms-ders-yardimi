@@ -258,7 +258,7 @@ def test_canli_listeden_giris_ham_veri_ve_yeniden_deneme(tmp_path, caplog):
     start = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t - 60))
     end = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t + 3600))
     eng, client, player = make(tmp_path, [vc("CL", start=start, end=end)])
-    client.live = [{"activityId": "CL", "name": "Canli"}]
+    client.live = [{"activityId": "CL", "name": "Canli", "actualStartTime": start, "actualEndTime": end}]
     client.join_fail_times["CL"] = 2
     caplog.set_level("INFO", logger="almscore")
     for _ in range(4):
@@ -339,3 +339,18 @@ def test_state_yapisi(tmp_path):
     assert set(st["summary"]) >= {"total", "completed", "incomplete", "incompleteReplayable", "lastScanTs",
                                   "lastSyncTs", "courseCount"}
     assert set(st["slots"][1]) == {"slot", "position", "active", "elapsedMin", "noGainMin", "lesson"}
+
+
+def test_canli_listedeki_yaklasan_derse_erken_girilmez(tmp_path, caplog):
+    # 17.12.2026: ALMS 'virtualclass/my' yarinki dersi de dondurdu, panel aksamdan girmisti
+    t = now_tr()
+    start = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t + 15 * 3600))
+    end = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t + 17 * 3600))
+    eng, client, player = make(tmp_path, [vc("YARIN", start=start, end=end)])
+    client.live = [{"activityId": "YARIN", "actualStartTime": start, "actualEndTime": end,
+                    "userAvatarPath": "https://s3.example/a.png?X-Amz-Signature=gizli"}]
+    caplog.set_level("INFO", logger="almscore")
+    run(eng.check_live_list())
+    assert player.open_calls == [] and "YARIN" not in eng.joined_live_ids
+    assert eng.live_now == {"YARIN"}
+    assert "HAM VERI (upcoming)" in caplog.text and "X-Amz-Signature" not in caplog.text
