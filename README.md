@@ -17,6 +17,8 @@ Sürüm notları: [CHANGELOG.md](CHANGELOG.md)
 |---|---|
 | `almscore/` | Ortak çekirdek: `client.py` (ALMS API), `lessons.py` (tamamlanma kuralları), `engine.py` (bölme motoru), `storage.py` (ayar/hesap dosyaları) |
 | `panel/` | VDS paneli: web sunucusu (`server.py`), Chromium/Xvfb oynatıcısı (`vds_player.py`), arayüz (`static/index.html`), çerez eklentisi (`ext/`) |
+| `desktop/` | Masaüstü (Windows) parçaları: Playwright/Edge oynatıcısı, bölme sayısı önerisi. Deneme: `python -m desktop.try_player linkler.txt 5` |
+| `docs/` | Ölçüm notları (`perculus-sayim.md`: ALMS izlemeyi nasıl sayıyor) |
 | `tests/` | Birim testleri (ağ ve tarayıcı gerektirmez): `python -m pytest tests` |
 | `auth/` | Panelin giriş sayfası ve oturum çerezi (systemd servisi) |
 | `nginx/` | Örnek nginx ayarı (`PANEL_ALAN_ADI`, `SUNUCU_IP` yer tutucularıyla) |

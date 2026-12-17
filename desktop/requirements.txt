@@ -1,0 +1,5 @@
+# Masaustu uygulamasi (Windows). Tarayici olarak bilgisayardaki Edge/Chrome kullanilir:
+# "playwright install" GEREKMEZ (Playwright'in kendi Chromium'u H.264 calamiyor).
+aiohttp>=3.8
+playwright>=1.40
+psutil>=5.9

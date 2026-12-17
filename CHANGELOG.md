@@ -1,5 +1,17 @@
 # Sürüm notları
 
+## Yayınlanmadı (dal: asama2-oynatici)
+
+### Aşama 2: masaüstü oynatıcısı
+- `desktop/playwright_player.py`: Playwright ile bilgisayardaki Edge/Chrome. Tek tarayıcı, her bölme ayrı bağlam; varsayılan gizli (headless).
+- Kayıt kendiliğinden başlar; buton "Oynat" derse basılır, "Duraklat" derse dokunulmaz. Çerez bildirimi otomatik kabul edilir.
+- Kapatırken önce duraklatılır (Perculus son veriyi gönderir), sonra bağlam kapanır; motor beklemez.
+- `state()`: sayaç, oynuyor mu, bu oturumda oynanan ve ALMS'nin henüz saymadığı süre.
+- `desktop/resources.py`: boş RAM ve çekirdek sayısına göre kaç ders izlenebileceği önerisi.
+- `docs/perculus-sayim.md`: Perculus'un `replay-watch` isteği ve ALMS'nin 310 sn'lik blok sayımı (5 ölçümle doğrulandı).
+- Doğrulama: tek Edge'de 2 ders 11 dk gizli oynadı, ALMS ikisine de 620 sn ekledi.
+- 47 birim testi.
+
 ## Yayınlanmadı (dal: asama1-cekirdek)
 
 ### Aşama 1: ortak çekirdek
