@@ -8,6 +8,29 @@ const TOKEN = (() => {
 
 window.TOKEN = TOKEN; // modul sayfalari (ayni kaynak iframe) API'ye bununla erisir
 
+// ---------------------------------------------------------------- temalar
+const THEMES = [
+  { id: "galaksi", name: "Galaksi", note: "Cyan nebula, yıldızlar", bg: "radial-gradient(circle at 80% 10%,#0e7490,transparent 55%),radial-gradient(circle at 10% 100%,#4c1d95,transparent 55%),#050816", card: "rgba(17,25,52,.8)", acc: "#22d3ee" },
+  { id: "gece", name: "Cyan Gece", note: "Sade ve düz", bg: "#0b1016", card: "#121a24", acc: "#22d3ee" },
+  { id: "nebula", name: "Nebula", note: "Mor–cyan uzay", bg: "radial-gradient(circle at 85% 0%,#a21caf,transparent 55%),radial-gradient(circle at 0% 100%,#0891b2,transparent 55%),#0a0618", card: "rgba(32,18,66,.8)", acc: "#22d3ee" },
+  { id: "okyanus", name: "Okyanus", note: "Koyu turkuaz", bg: "radial-gradient(circle at 90% 0%,#0f766e,transparent 55%),#021417", card: "#062a31", acc: "#2dd4bf" },
+  { id: "amoled", name: "AMOLED", note: "Tam siyah", bg: "#000", card: "#0d1116", acc: "#22d3ee" },
+  { id: "aydinlik", name: "Aydınlık", note: "Açık, cyan vurgulu", bg: "linear-gradient(135deg,#eef6fb,#d9eef7)", card: "#fff", acc: "#0891b2" },
+];
+function applyTheme(id) {
+  id = THEMES.some((t) => t.id === id) ? id : "galaksi";
+  document.documentElement.dataset.theme = id;
+  localStorage.setItem("tema", id);
+}
+applyTheme(localStorage.getItem("tema") || "galaksi"); // acilista titreme olmasin
+function renderThemes() {
+  const cur = document.documentElement.dataset.theme;
+  const html = THEMES.map((t) => `<button class="theme ${t.id === cur ? "on" : ""}" data-theme-pick="${t.id}">
+      <div class="pv" style="background:${t.bg}"><u style="background:${t.card}"></u><i style="background:${t.acc};box-shadow:0 0 10px ${t.acc}"></i></div>
+      <b>${esc(t.name)}</b><small>${esc(t.note)}</small></button>`).join("");
+  if ($("#themes").innerHTML !== html) $("#themes").innerHTML = html;
+}
+
 async function api(path, method = "GET", body = null) {
   const opts = { method, headers: { "X-App-Token": TOKEN } };
   if (body !== null) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
@@ -68,6 +91,8 @@ function render() {
   $("#app-ver").textContent = "Sürüm " + S.app.version;
   $("#loading-banner").hidden = !(S.summary.scanning || (!S.summary.lastScanTs && !err));
   $("#who-name").textContent = S.account.fullName || S.account.username || "—";
+  $("#who-avatar").textContent = (S.account.fullName || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toLocaleUpperCase("tr");
+  if (S.settings.theme && S.settings.theme !== document.documentElement.dataset.theme) applyTheme(S.settings.theme);
   $("#who-no").textContent = S.account.studentNo || "";
   const slots = Object.values(S.slots), open = slots.filter((x) => x.active).length;
   $("#nav-slots").textContent = open ? `${open}/${slots.length}` : "";
@@ -101,7 +126,7 @@ function renderOzet() {
   else {
     const l = lives[0], left = l.startTs - nowTr();
     nl.innerHTML = `<div class="live-next"><b>${esc(l.courseTitle)}</b><div>${esc(l.name)}</div>
-      <div class="countdown">${l.phase === "live" ? "🔴 Şu an canlı" : esc(dur(left)) + " sonra"}</div>
+      <div class="countdown">${l.phase === "live" ? "● Şu an canlı" : esc(dur(left)) + " sonra"}</div>
       <div class="muted">${esc(l.scheduleText)} · ${S.settings.autoLive ? "otomatik girilecek" : "otomatik giriş kapalı"}</div></div>`;
   }
   const st = S.settings;
@@ -160,13 +185,13 @@ function renderLessons() {
   $("#lessons").innerHTML = Object.entries(groups).map(([c, ls]) => `<div class="course-block"><h3>${esc(c)} (${ls.length})</h3>${ls.map((l) => {
     const here = openIn[l.activityId];
     let line2;
-    if (l.phase === "upcoming") line2 = `<span class="chip blue">📅 ${esc(l.scheduleText)}</span> <span class="muted">henüz yapılmadı</span>`;
+    if (l.phase === "upcoming") line2 = `<span class="chip blue">${esc(l.scheduleText)}</span> <span class="muted">henüz yapılmadı</span>`;
     else if (l.isPctType) line2 = `Sayılan %${l.progress} (canlı %${l.liveProgress}, tekrar %${l.replayProgress}) · hedef %${l.target}` +
       (l.replayNeeded > 0 ? ` · <span style="color:var(--warn)">tekrar %${l.target}'e çıkmalı (kalan %${l.replayNeeded})</span>` : "");
     else line2 = "Yüzde aranmıyor, katılım yeterli";
     const canOpen = l.virtualClassRemoteId && l.phase !== "upcoming";
     return `<div class="lesson"><div class="t"><b title="${esc(l.name)}">${esc(l.name)}</b><small>${esc(l.completionTypeLabel)}</small></div>
-      <div class="p"><div class="line">${almsChip(l)} ${l.phase === "live" ? '<span class="chip live">🔴 Canlı</span>' : ""} ${l.isCompleted ? '<span class="chip ok">Hedefe ulaştı</span>' : ""}</div>
+      <div class="p"><div class="line">${almsChip(l)} ${l.phase === "live" ? '<span class="chip live">● Canlı</span>' : ""} ${l.isCompleted ? '<span class="chip ok">Hedefe ulaştı</span>' : ""}</div>
         <div class="line">${line2}</div></div>
       <div class="a">${here ? `<span class="chip ok">▶ Bölme ${here}</span>` : canOpen ? `<select data-slotsel="${esc(l.activityId)}">${slotOpts}</select><button class="btn sm" data-open="${esc(l.activityId)}">Aç</button>` : ""}</div></div>`;
   }).join("")}</div>`).join("") || '<div class="card muted">Filtreye uygun ders yok.</div>';
@@ -184,10 +209,10 @@ function renderModulesNav() {
 function renderUpdateBanner() {
   const u = S.update || {}, b = $("#update-banner");
   let html = "";
-  if (u.status === "installing") html = "⬆️ Güncelleme kuruluyor; uygulama kapanıp yeni sürümle açılacak.";
-  else if (u.draining) html = "⬆️ Güncelleme hazırlanıyor: açık bölmeler ALMS'nin sayım bloğu tamamlandıkça kapatılıyor (en fazla ~5 dk).";
+  if (u.status === "installing") html = "Güncelleme kuruluyor; uygulama kapanıp yeni sürümle açılacak.";
+  else if (u.draining) html = "Güncelleme hazırlanıyor: açık bölmeler ALMS'nin sayım bloğu tamamlandıkça kapatılıyor (en fazla ~5 dk).";
   else if ((u.status === "available" || u.status === "ready") && u.mode !== "otomatik")
-    html = `⬆️ Yeni sürüm hazır: ${esc(u.latest)} (şu an ${esc(u.current)}) <button class="btn sm primary" id="u-install-banner">Güncelle</button>`;
+    html = `Yeni sürüm hazır: ${esc(u.latest)} (şu an ${esc(u.current)}) <button class="btn sm primary" id="u-install-banner">Güncelle</button>`;
   b.hidden = !html; if (html && b.innerHTML !== html) b.innerHTML = html;
 }
 
@@ -204,6 +229,7 @@ function renderUpdateCard() {
 }
 
 function renderSettings() {
+  renderThemes();
   renderUpdateCard();
   const st = S.settings, sys = S.system, sl = $("#s-slots");
   if (document.activeElement !== sl) { sl.max = st.maxSlots; sl.value = st.slotCount; }
@@ -242,7 +268,7 @@ async function loadCourses() {
   M.courses = [];
   try {
     M.courses = (await api("/api/materials")).courses;
-    $("#m-courses").innerHTML = M.courses.length ? `<button data-mcourse="ALL">📚 Tüm dersler</button>` +
+    $("#m-courses").innerHTML = M.courses.length ? `<button data-mcourse="ALL">Tüm dersler</button>` +
       M.courses.map((c) => `<button data-mcourse="${esc(c.classId)}">${esc(c.title)}</button>`).join("")
       : '<span class="muted">Ders yok.</span>';
     markActiveCourse();
@@ -465,6 +491,7 @@ document.addEventListener("click", async (ev) => {
       }
     }
     else if (t.id === "u-url-save") await saveSettings({ updateUrl: $("#u-url").value.trim() });
+    else if (t.dataset.themePick) { applyTheme(t.dataset.themePick); renderThemes(); await saveSettings({ theme: t.dataset.themePick }); }
     else if (t.id === "logout-btn") {
       if (await confirmBox("Çıkış yapılsın mı? Açık dersler kapanır ve şifren bu bilgisayardaki Windows kasasından silinir.", "Çıkış yap")) {
         await api("/api/logout", "POST", {}); toast("Çıkış yapıldı.");

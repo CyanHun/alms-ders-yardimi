@@ -224,6 +224,10 @@ def install(payload: str, version: str, argv) -> int:
 
 
 # ---------------------------------------------------------------------- kaldirma
+def cleanup_command(cmds) -> str:
+    """cmd'nin dogru anlayacagi tek satirlik komut: cmd /s /c "a & b & c"."""
+    return 'cmd /s /c "' + " & ".join(cmds) + '"'
+
 def uninstall(app_dir: str, silent: bool = False) -> int:
     setup_log()
     if not silent and msg(f"{APP_TITLE} bu bilgisayardan kaldırılsın mı?", MB_YESNO | MB_ICONQ) != IDYES:
@@ -259,7 +263,8 @@ def uninstall(app_dir: str, silent: bool = False) -> int:
             f'rmdir "{app_dir}"']
     if remove_data:
         cmds.append(f'rmdir /s /q "{data_folder()}"')
-    subprocess.Popen(["cmd", "/c", " & ".join(cmds)], creationflags=0x08000000 | 0x00000008, close_fds=True)
+    # Tek satir olarak ver: liste verilince Python ic tirnaklari \" diye kacar, cmd bunu anlamaz (yollar bozulur)
+    subprocess.Popen(cleanup_command(cmds), creationflags=0x08000000 | 0x00000008, close_fds=True)
     if not silent:
         msg(f"{APP_TITLE} kaldırıldı.")
     return 0

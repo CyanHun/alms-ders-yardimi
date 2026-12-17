@@ -92,6 +92,7 @@ class AppServer:
         self._materials: Dict[str, Dict[str, Any]] = {}  # classId -> {"ts", "items"}
         self.folder_picker = None  # pencere modunda app.py ayarlar: () -> Optional[str]
         self.update_mode = st.get("updateMode", "otomatik")  # otomatik | bildir | kapali
+        self.theme = st.get("theme", "galaksi")
         self.update_url = st.get("updateUrl", "")
         self.updater = Updater(APP_VERSION, storage.folder,
                                lambda: {"updateMode": self.update_mode, "updateUrl": self.update_url})
@@ -246,7 +247,7 @@ class AppServer:
 
     def _extra_settings(self) -> Dict[str, Any]:
         return {"showWindows": self.show_windows, "downloadDir": self.download_dir, "splitWeeks": self.split_weeks,
-                "includeAssignments": self.include_assignments, "updateMode": self.update_mode,
+                "includeAssignments": self.include_assignments, "updateMode": self.update_mode, "theme": self.theme,
                 "updateUrl": self.update_url,
                 "folderPresets": {"app": default_download_dir(), "windows": windows_downloads_dir()},
                 "canPickFolder": self.folder_picker is not None}
@@ -269,6 +270,11 @@ class AppServer:
             if mode not in ("otomatik", "bildir", "kapali"):
                 raise ValueError("Güncelleme modu: otomatik, bildir ya da kapali.")
             self.update_mode = mode
+        if "theme" in body:
+            t = str(body.pop("theme"))
+            if t not in ("galaksi", "gece", "nebula", "okyanus", "amoled", "aydinlik"):
+                raise ValueError("Bilinmeyen tema.")
+            self.theme = t
         if "updateUrl" in body:
             u = str(body.pop("updateUrl") or "").strip()
             if u and not u.startswith("https://"):
@@ -286,7 +292,7 @@ class AppServer:
         settings = await self.engine.update_settings(body)
         extra = self._extra_settings()
         keep = {k: extra[k] for k in ("showWindows", "downloadDir", "splitWeeks", "includeAssignments",
-                                      "updateMode", "updateUrl")}
+                                      "updateMode", "updateUrl", "theme")}
         all_settings = {**self.storage.load_settings(), **keep}
         self.storage.save_settings({k: v for k, v in all_settings.items() if k != "maxSlots"})
         return web.json_response({"ok": True, "settings": {**settings, **extra}, "note": note})

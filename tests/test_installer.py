@@ -58,3 +58,13 @@ def test_uygulama_acikken_sessiz_kurulum_iptal(tmp_path, monkeypatch, no_running
 def test_arguman_ayristirma():
     a = installer.parse_args(["/sessiz", "/bekle=1234", "/hedef=C:\\x y"])
     assert a == {"sessiz": "1", "bekle": "1234", "hedef": "C:\\x y"}
+
+
+def test_kaldirma_temizlik_komutu_gercekten_siler(tmp_path):
+    import subprocess
+    d = tmp_path / "Program Klasörü"
+    (d / "_internal").mkdir(parents=True)
+    (d / "ALMS-Ders-Izleme.exe").write_text("x")
+    cmds = [f'rmdir /s /q "{d / "_internal"}"', f'del /f /q "{d / "ALMS-Ders-Izleme.exe"}"', f'rmdir "{d}"']
+    assert subprocess.run(installer.cleanup_command(cmds), creationflags=0x08000000).returncode == 0
+    assert not d.exists()
