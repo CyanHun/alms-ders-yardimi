@@ -12,9 +12,9 @@ import time
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .client import AlmsClient
-from .lessons import LIVE_EARLY_MIN, build_lesson, replay_candidates, sort_lessons, summary
+from .lessons import LIVE_EARLY_MIN, build_lesson, lesson_phase, replay_candidates, sort_lessons, summary
 from .storage import Storage
-from .timeutil import now_tr, safe_url
+from .timeutil import now_tr, parse_tr, safe_url
 
 log = logging.getLogger("almscore.engine")
 
@@ -446,13 +446,21 @@ class Engine:
             self.live_check_ok = False
             log.error(f"Canli ders sorgusu hatasi: {e}")
             return
+        t_now = now_tr()
         for lv in live_list:
             aid = lv.get("activityId")
+            st_ts = parse_tr(lv.get("actualStartTime"))
+            # Saat bilinmiyorsa (gercek veride hep var) eski davranis: canli kabul et
+            phase = lesson_phase(st_ts, parse_tr(lv.get("actualEndTime")), t_now) if st_ts else "live"
             if aid and aid not in self.live_seen_raw:
-                # Ilk goruste ham veriyi kaydet (alanlari ogrenmek icin)
+                # Ilk goruste ham veriyi kaydet (alanlari ogrenmek icin). Imzali/gecici linkler yazilmaz.
                 self.live_seen_raw.add(aid)
-                log.info(f"Canli ders HAM VERI: {json.dumps(lv, ensure_ascii=False)[:3000]}")
+                safe = {k: v for k, v in lv.items() if not any(x in k.lower() for x in ("avatar", "url", "path"))}
+                log.info(f"Canli ders HAM VERI ({phase}): {json.dumps(safe, ensure_ascii=False)[:3000]}")
             if not aid or aid in self.joined_live_ids:
+                continue
+            # ALMS bu listede yaklasan dersleri de dondurur (17.12.2026): sadece ders saati gelmisse gir
+            if phase != "live":
                 continue
             tries = self.live_attempts.get(aid, 0)
             if tries >= LIVE_LIST_MAX_TRIES:
