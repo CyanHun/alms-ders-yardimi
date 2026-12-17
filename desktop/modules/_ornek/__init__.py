@@ -2,7 +2,9 @@
 MODULE bilgisini degistir. Adi '_' ile basladigi icin bu sablon yuklenmez."""
 from aiohttp import web
 
-MODULE = {"id": "ornek", "title": "Örnek Modül", "icon": "🧩"}
+MODULE = {"id": "ornek", "title": "Örnek Modül", "icon": "🧩", "version": "1.0.0", "author": "Cyanhun",
+          "description": "Modül yazmak isteyenler için şablon: bir sayaç, kendi API ucu ve kendi sayfası var.",
+          "permissions": ["ALMS hesabının adını okur"]}
 
 
 def setup(ctx):

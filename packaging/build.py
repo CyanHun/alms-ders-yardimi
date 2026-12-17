@@ -30,12 +30,12 @@ def write_version_info(ver: str) -> None:
   ffi=FixedFileInfo(filevers=({t}), prodvers=({t}), mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('041F04B0', [
-      StringStruct('CompanyName', 'ALMS Ders Izleme'),
-      StringStruct('FileDescription', 'ALMS Ders Izleme'),
+      StringStruct('CompanyName', 'Cyan Ders Yardimcisi'),
+      StringStruct('FileDescription', 'Cyan Ders Yardimcisi'),
       StringStruct('FileVersion', '{ver}'),
       StringStruct('InternalName', '{NAME}'),
       StringStruct('OriginalFilename', '{NAME}.exe'),
-      StringStruct('ProductName', 'ALMS Ders Izleme'),
+      StringStruct('ProductName', 'Cyan Ders Yardimcisi'),
       StringStruct('ProductVersion', '{ver}')])]),
     VarFileInfo([VarStruct('Translation', [0x041F, 1200])])
   ]

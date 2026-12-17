@@ -96,6 +96,62 @@ def svg(name, w, h, body):
     open(os.path.join(D, name), "w", encoding="utf-8").write(
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" font-family="{FONT}">{body}</svg>')
 
+def _stars(R, w, h, n, palette=("#ffffff", "#cfe8ff", "#ffe9c4", "#bfeaff")):
+    o = ""
+    for _ in range(n):
+        r = R.choice([.5, .6, .7, .8, 1.0, 1.2, 1.5])
+        o += f'<circle cx="{R.uniform(0,w):.1f}" cy="{R.uniform(0,h):.1f}" r="{r}" fill="{R.choice(palette)}" opacity="{R.uniform(.25,.95):.2f}"/>'
+    return o
+
+
+def _bright(R, w, h, n, uid):
+    o = (f'<defs><radialGradient id="bs{uid}"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="#bfeaff" stop-opacity=".55"/>'
+         f'<stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></radialGradient></defs>')
+    for _ in range(n):
+        x, y, r = R.uniform(40, w - 40), R.uniform(40, h - 40), R.uniform(5, 13)
+        o += f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{r*2.6:.0f}" fill="url(#bs{uid})" opacity=".8"/>'
+        o += f'<circle cx="{x:.0f}" cy="{y:.0f}" r="1.6" fill="#fff"/>'
+        if R.random() < .55:
+            k = r * 1.6
+            o += (f'<path d="M{x-k:.0f},{y:.0f} H{x+k:.0f} M{x:.0f},{y-k:.0f} V{y+k:.0f}" stroke="#e0f7ff" stroke-width=".8" opacity=".55"/>')
+    return o
+
+
+def nebula_bg(w=1920, h=1080, seed=9):
+    """Gercek uzay hissi: yogun yildiz alani + turbulans bulutlari (mor/pembe, cyan, mavi) + parlak yildizlar."""
+    R = random.Random(seed)
+    def cloud(uid, cx, cy, rx, ry, rgb, freq, sd, k=2.4, c=.78):
+        return (f'<defs><filter id="f{uid}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="{freq}" numOctaves="5" seed="{sd}"/>'
+                f'<feColorMatrix type="matrix" values="0 0 0 0 {rgb[0]}  0 0 0 0 {rgb[1]}  0 0 0 0 {rgb[2]}  {k} 0 0 0 -{c}"/></filter>'
+                f'<radialGradient id="g{uid}"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#000"/></radialGradient>'
+                f'<mask id="m{uid}"><ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="url(#g{uid})"/></mask></defs>'
+                f'<rect width="{w}" height="{h}" filter="url(#f{uid})" mask="url(#m{uid})"/>')
+    o = (f'<defs><radialGradient id="bgn" cx="50%" cy="45%" r="80%"><stop offset="0" stop-color="#0b0820"/><stop offset="1" stop-color="#03020a"/></radialGradient></defs>'
+         f'<rect width="{w}" height="{h}" fill="url(#bgn)"/>')
+    o += cloud("a", w * .78, h * .26, w * .5, h * .55, (.82, .22, .95), "0.0032 0.0055", seed, 2.6, .80)
+    o += cloud("b", w * .2, h * .82, w * .52, h * .5, (.13, .83, .93), "0.0045 0.0075", seed + 3, 2.4, .86)
+    o += cloud("c", w * .5, h * .5, w * .55, h * .6, (.36, .34, 1.0), "0.0028 0.0048", seed + 7, 2.0, .82)
+    o += cloud("d", w * .08, h * .12, w * .32, h * .4, (.95, .35, .70), "0.006 0.009", seed + 11, 2.2, .88)
+    o += _stars(R, w, h, 1700) + _bright(R, w, h, 26, "n")
+    return o
+
+
+def gece_bg(w=1920, h=1080, seed=4):
+    """Cyan Gece: karanlik gece gokyuzu; seyrek ince yildizlar, soluk Samanyolu seridi, ufukta cyan isik."""
+    R = random.Random(seed)
+    o = (f'<defs><linearGradient id="gk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#02040a"/><stop offset=".7" stop-color="#050a16"/>'
+         f'<stop offset="1" stop-color="#07101f"/></linearGradient>'
+         f'<radialGradient id="uf" cx="50%" cy="108%" r="70%"><stop offset="0" stop-color="#22d3ee" stop-opacity=".22"/><stop offset=".5" stop-color="#0e7490" stop-opacity=".08"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>'
+         f'<filter id="bl"><feGaussianBlur stdDeviation="38"/></filter></defs>'
+         f'<rect width="{w}" height="{h}" fill="url(#gk)"/><rect width="{w}" height="{h}" fill="url(#uf)"/>'
+         f'<path filter="url(#bl)" d="M{w*.25},{h*1.1} Q{w*.6},{h*.55} {w*1.05},{h*-.05} L{w*1.1},{h*.2} Q{w*.7},{h*.8} {w*.45},{h*1.15}Z" fill="#7dd3fc" opacity=".11"/>')
+    o += _stars(R, w, h, 1100, ("#ffffff", "#bfe9ff", "#dbeafe")) + _bright(R, w, h, 7, "g")
+    return o
+
+
+for _n, _b in (("nebula.svg", nebula_bg()), ("gece.svg", gece_bg())):
+    open(os.path.join(D, _n), "w", encoding="utf-8").write(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">' + _b + "</svg>")
 # 0 uygulama arka plani (tam ekran Samanyolu)
 open(os.path.join(D, "galaksi.svg"), "w", encoding="utf-8").write(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">'

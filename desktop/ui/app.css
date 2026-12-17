@@ -13,24 +13,26 @@
   --shadow: 0 10px 40px -18px rgba(0, 0, 0, .8);
   --blur: blur(16px) saturate(140%);
   --space: radial-gradient(900px 600px at -10% 110%, rgba(129, 92, 255, .10), transparent 60%);
+  --side-bg: linear-gradient(180deg, rgba(3, 6, 20, .50), rgba(3, 6, 20, .26)); --side-blur: blur(3px) saturate(120%);
   --stars: .35;
   --bgimg: url("marka/galaksi.svg");
   color-scheme: dark;
 }
-[data-theme]:not([data-theme="galaksi"]) { --bgimg: none; }
+[data-theme="gece"], [data-theme="nebula"], [data-theme="okyanus"], [data-theme="amoled"], [data-theme="aydinlik"] { --bgimg: none; }
+[data-theme="gece"] { --bgimg: url("marka/gece.svg"); }
+[data-theme="nebula"] { --bgimg: linear-gradient(rgba(4, 2, 12, .08), rgba(4, 2, 12, .08)), url("marka/nebula.svg"); }
 [data-theme="gece"] {
-  --bg: #0b1016; --bg2: #0b1016; --surface: #121a24; --surface-solid: #121a24; --surface-2: #17212e;
-  --line: #1f2b3a; --line-strong: #2a3a4f; --space: none; --stars: 0; --blur: none;
+  --bg: #03060d; --bg2: #050a16; --surface: rgba(9, 16, 30, .66); --surface-solid: #0a1220; --surface-2: rgba(18, 30, 52, .55);
+  --line: rgba(120, 180, 255, .12); --line-strong: rgba(120, 190, 255, .24); --space: none; --stars: 0;
+  --side-bg: linear-gradient(180deg, rgba(2, 4, 10, .58), rgba(2, 4, 10, .30)); --side-blur: blur(3px);
   --glow: 0 0 0 1px rgba(34, 211, 238, .3);
 }
 [data-theme="nebula"] {
-  --bg: #0a0618; --bg2: #160b33; --surface: rgba(32, 18, 66, .55); --surface-solid: #1a1038; --surface-2: rgba(60, 34, 110, .45);
+  --bg: #0a0618; --bg2: #160b33; --surface: rgba(22, 10, 48, .46); --surface-solid: #1a1038; --surface-2: rgba(60, 34, 110, .40);
   --line: rgba(190, 140, 255, .16); --line-strong: rgba(200, 150, 255, .3);
   --accent: #22d3ee; --accent-soft: rgba(34, 211, 238, .15); --muted: #a99bd0;
-  --space: radial-gradient(1000px 700px at 90% 0%, rgba(217, 70, 239, .22), transparent 60%),
-           radial-gradient(900px 700px at 0% 100%, rgba(34, 211, 238, .18), transparent 60%),
-           radial-gradient(700px 500px at 50% 50%, rgba(99, 102, 241, .12), transparent 70%);
-  --stars: .7;
+  --stars: 0; --space: none;
+  --side-bg: linear-gradient(180deg, rgba(6, 3, 18, .42), rgba(6, 3, 18, .22)); --side-blur: blur(2px) saturate(130%);
 }
 [data-theme="okyanus"] {
   --bg: #021417; --bg2: #04232a; --surface: rgba(6, 44, 52, .6); --surface-solid: #062a31; --surface-2: rgba(10, 70, 80, .45);
@@ -117,9 +119,11 @@ input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
 
 /* ---------- yerlesim */
 .app { position: relative; z-index: 1; display: grid; grid-template-columns: 248px 1fr; height: 100%; }
-.side { background: var(--surface); backdrop-filter: var(--blur); border-right: 1px solid var(--line); padding: 20px 12px 14px;
+.side { background: var(--side-bg, var(--surface)); backdrop-filter: var(--side-blur, var(--blur)); border-right: 1px solid var(--line); padding: 20px 12px 14px;
   display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
-.side > .brand { padding: 2px 10px 18px; }
+.side > .brand { position: relative; padding: 2px 10px 18px; margin-bottom: 4px; border-bottom: 1px solid var(--line-strong); }
+.side > .brand::after { content: ""; position: absolute; left: 10px; width: 46%; bottom: -1px; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent), transparent); box-shadow: 0 0 10px var(--accent); }
 .nav-group { font-size: 10.5px; font-weight: 700; color: var(--faint); text-transform: uppercase; letter-spacing: .14em; padding: 14px 12px 6px; }
 .nav { position: relative; display: flex; align-items: center; gap: 11px; color: var(--muted); text-decoration: none; padding: 9px 12px; border-radius: 11px;
   font-weight: 550; transition: background .15s, color .15s; }
@@ -289,3 +293,75 @@ code.path { background: var(--surface-2); border: 1px solid var(--line); border-
   .kpis { grid-template-columns: repeat(2, 1fr); } .grid2 { grid-template-columns: 1fr; }
   .lesson { grid-template-columns: 1fr; } .cp-row { grid-template-columns: 1fr; } .main { padding: 20px; }
 }
+
+
+/* ---------- ders yuzdesi payi aciklamasi */
+.setting-block { padding-top: 12px; border-top: 1px solid var(--line); margin-top: 6px; }
+.rec { color: #ff4d6a; font-weight: 700; font-size: 13px; background: rgba(255, 77, 106, .12); border: 1px solid rgba(255, 77, 106, .35);
+  padding: 2px 10px; border-radius: 99px; }
+[data-theme="aydinlik"] .rec { color: #d1143a; }
+.explain { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; color: var(--muted); font-size: 12.5px; }
+.explain b { color: var(--text); }
+
+/* ---------- hesaplar */
+.acc-hero { display: grid; grid-template-columns: 72px 1fr auto; gap: 8px 18px; align-items: center; }
+.acc-hero .avatar { width: 72px; height: 72px; border-radius: 22px; font-size: 24px; grid-row: span 2; }
+.acc-hero h2 { margin: 0; font-size: 20px; }
+.acc-hero .meta { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 13px; }
+.acc-hero .meta b { color: var(--text); font-weight: 600; }
+.acc-empty { color: var(--muted); }
+.acc-row { display: grid; grid-template-columns: 42px 1fr auto; gap: 14px; align-items: center; padding: 11px 6px; border-bottom: 1px solid var(--line); }
+.acc-row:last-child { border-bottom: 0; }
+.acc-row .avatar { width: 42px; height: 42px; border-radius: 13px; font-size: 14px; }
+.acc-row.on .avatar { box-shadow: 0 0 0 2px var(--accent), 0 0 14px var(--accent); }
+.acc-row b { display: block; font-weight: 600; } .acc-row small { color: var(--muted); }
+.acc-row .acts { display: flex; gap: 6px; }
+.acc-form { display: grid; gap: 4px; max-width: 420px; }
+.acc-form label { display: block; margin: 10px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.acc-form input { width: 100%; }
+.saved-accs { display: grid; gap: 8px; margin: 4px 0 6px; }
+.saved-accs .acc-row { grid-template-columns: 38px 1fr auto; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 9px 12px; }
+.saved-accs .acc-row:last-child { border-bottom: 1px solid var(--line); }
+.switching { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(2, 5, 15, .6); backdrop-filter: blur(5px); }
+.switching > div { display: flex; gap: 14px; align-items: center; padding: 20px 26px; border-radius: 16px; background: var(--surface-solid); border: 1px solid var(--line-strong); box-shadow: var(--shadow), var(--glow); }
+
+/* ---------- moduller (VS Code eklentileri gibi) */
+.mods { display: grid; grid-template-columns: 340px 1fr; gap: 16px; align-items: start; }
+.mods-side { padding: 14px; display: grid; gap: 12px; margin: 0; position: sticky; top: 0; }
+.mods-side .seg { width: 100%; } .mods-side .seg button { flex: 1; }
+.mods-side input { width: 100%; }
+.mrow { display: grid; grid-template-columns: 46px 1fr auto; gap: 12px; align-items: center; padding: 10px; border-radius: 13px; cursor: pointer; border: 1px solid transparent; }
+.mrow:hover { background: var(--surface-2); }
+.mrow.on { background: var(--accent-soft); border-color: var(--line-strong); }
+.mrow b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mrow small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.mrow.off { opacity: .6; }
+.mtile { width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; font-size: 22px; color: var(--accent);
+  background: linear-gradient(135deg, var(--accent-soft), rgba(129, 92, 255, .16)); border: 1px solid var(--line-strong); }
+.mtile .ic { width: 24px; height: 24px; }
+.mtile.big { width: 84px; height: 84px; border-radius: 22px; font-size: 40px; } .mtile.big .ic { width: 42px; height: 42px; }
+.mods-detail { margin: 0; min-height: 420px; }
+.md-head { display: grid; grid-template-columns: 84px 1fr; gap: 18px; align-items: center; margin-bottom: 14px; }
+.md-head h2 { font-size: 22px; margin: 0 0 6px; }
+.md-head .sub { color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.md-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 18px; }
+.md-desc { margin: 0 0 18px; line-height: 1.6; }
+.md-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.md-tabs h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+.md-kv { display: grid; grid-template-columns: 110px 1fr; gap: 7px 12px; margin: 0; font-size: 13px; }
+.md-kv dt { color: var(--muted); } .md-kv dd { margin: 0; overflow-wrap: anywhere; }
+.md-perms { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 5px; }
+.md-note { margin-top: 16px; padding: 10px 14px; border-radius: 12px; font-size: 12.5px; background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .25); color: var(--warn); }
+.mods-empty { display: grid; place-items: center; text-align: center; color: var(--muted); padding: 60px 20px; gap: 10px; }
+.mods-empty .mtile { opacity: .7; }
+.cat-card { display: grid; grid-template-columns: 46px 1fr; gap: 12px; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 14px; }
+@media (max-width: 1000px) { .mods { grid-template-columns: 1fr; } .md-tabs { grid-template-columns: 1fr; } .acc-hero { grid-template-columns: 1fr; } }
+
+button.mrow { font: inherit; color: inherit; text-align: left; background: none; width: 100%; }
+.nicon { width: 18px; text-align: center; flex: none; }
+
+/* moduller: tasan icerik ikinci sutuna binmesin */
+.mods { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); }
+.mods > *, .mods-side > *, .mrow > div { min-width: 0; }
+.mods-side .seg { display: flex; }
+.mods-side .seg button { white-space: nowrap; }

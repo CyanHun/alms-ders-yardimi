@@ -130,6 +130,11 @@ class AlmsClient:
                  f"token {int(self.token_expiry - time.time()) // 60} dk gecerli")
         return self.access_token
 
+    async def check_login(self, username: str, password: str) -> Dict[str, str]:
+        """Bilgileri sadece dener (kaydetmez, mevcut oturumu degistirmez). Basarisizsa AlmsError atar."""
+        js = await self.fetch_token(username, password)
+        return profile_from_token(js["access_token"]) or {}
+
     async def set_credentials(self, username: str, password: str) -> bool:
         """Once yeni bilgilerle giris dener; basariliysa kaydeder. Hesap degistiyse True dondurur."""
         js = await self.fetch_token(username, password)

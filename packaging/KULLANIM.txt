@@ -1,4 +1,4 @@
-ALMS Ders İzleme — Kullanım
+Cyan Ders Yardımcısı — Kullanım
 ==========================
 
 KURULUM

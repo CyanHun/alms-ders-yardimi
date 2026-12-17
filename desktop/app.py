@@ -1,4 +1,4 @@
-"""ALMS Ders Izleme masaustu uygulamasi: baslatici.
+"""Cyan Ders Yardimcisi (eski adi ALMS Ders Izleme) masaustu uygulamasi: baslatici.
 
 Kullanim:
   python -m desktop.app              # uygulama penceresi (pywebview / WebView2)
@@ -133,12 +133,12 @@ def diagnose() -> bool:
     for ln in lines:
         log.info("TANI " + ln)
     from .single_instance import message_box
-    message_box(("Her şey hazır.\n\n" if ok else "Sorun bulundu.\n\n") + "\n".join(lines), "ALMS Ders İzleme — Tanılama")
+    message_box(("Her şey hazır.\n\n" if ok else "Sorun bulundu.\n\n") + "\n".join(lines), "Cyan Ders Yardımcısı — Tanılama")
     return ok
 
 
 def main():
-    ap = argparse.ArgumentParser(description="ALMS Ders İzleme")
+    ap = argparse.ArgumentParser(description="Cyan Ders Yardımcısı")
     ap.add_argument("--demo", action="store_true", help="sahte verilerle çalış")
     ap.add_argument("--tarayici", action="store_true", help="pencere yerine varsayılan tarayıcıda aç")
     ap.add_argument("--port", type=int, default=0, help="yerel sunucu portu (0 = rastgele)")
@@ -152,7 +152,7 @@ def main():
         from .downloader import app_folder
         from .single_instance import message_box
         if installer.app_running():
-            message_box("Önce ALMS Ders İzleme'yi kapatın, sonra yeniden deneyin.")
+            message_box("Önce Cyan Ders Yardımcısı'nı kapatın, sonra yeniden deneyin.")
             raise SystemExit(1)
         raise SystemExit(installer.uninstall(app_folder(), silent=args.sessiz))
     if args.tani:
@@ -165,7 +165,7 @@ def main():
     lock_dir = os.path.join(default_folder(), "demo") if args.demo else default_folder()
     lock = already_running(lock_dir)
     if lock is None:
-        message_box("ALMS Ders İzleme zaten açık.\n\nGörev çubuğundaki pencereyi kullanın.")
+        message_box("Cyan Ders Yardımcısı zaten açık.\n\nGörev çubuğundaki pencereyi kullanın.")
         return
 
     # Onceden indirilip dogrulanmis bir guncelleme varsa once onu kur (kurulum uygulamayi yeniden acar)
@@ -202,7 +202,7 @@ def main():
             except ImportError:
                 print("pywebview bulunamadı, tarayıcıda açılıyor.")
         if webview:
-            window = webview.create_window("ALMS Ders İzleme" + (" (DEMO)" if args.demo else ""), url,
+            window = webview.create_window("Cyan Ders Yardımcısı" + (" (DEMO)" if args.demo else ""), url,
                                            width=1280, height=820, min_size=(900, 600))
 
             def pick_folder(current):

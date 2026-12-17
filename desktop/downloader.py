@@ -166,6 +166,20 @@ class DownloadManager:
             if k in self.order:
                 self.order.remove(k)
 
+    async def cancel_all(self) -> int:
+        """Siradaki ve suren tum indirmeleri hemen iptal eder (yarim dosyalar silinir). Iptal edilen sayiyi dondurur."""
+        n = sum(1 for j in self.jobs.values() if j["status"] in ("queued", "downloading"))
+        for w in self._workers:
+            w.cancel()
+        await asyncio.gather(*self._workers, return_exceptions=True)
+        self._workers = []
+        while not self._queue.empty():
+            self._queue.get_nowait()
+        for j in self.jobs.values():
+            if j["status"] in ("queued", "downloading"):
+                j.update(status="error", error="hesap değişti, iptal edildi")
+        return n
+
     async def stop(self) -> None:
         for w in self._workers:
             w.cancel()

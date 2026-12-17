@@ -22,7 +22,9 @@ import time
 import zipfile
 from typing import Dict, Optional
 
-APP_TITLE = "ALMS Ders İzleme"
+APP_TITLE = "Cyan Ders Yardımcısı"        # kisayol, 'Yuklu uygulamalar' ve mesaj kutularinda gorunen ad
+LEGACY_TITLE = "ALMS Ders İzleme"         # eski surumlerin adi (eski kisayollar silinir)
+FOLDER_NAME = "ALMS Ders İzleme"          # kurulum ve veri klasorunun adi (degismez: guncelleme ve veriler korunur)
 EXE_NAME = "ALMS-Ders-Izleme.exe"
 REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\ALMSDersIzleme"
 PUBLISHER = "ALMS Ders Izleme"
@@ -34,11 +36,11 @@ log = logging.getLogger("kurulum")
 
 def default_target() -> str:
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
-    return os.path.join(base, "Programs", APP_TITLE)
+    return os.path.join(base, "Programs", FOLDER_NAME)
 
 
 def data_folder() -> str:
-    return os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), APP_TITLE)
+    return os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), FOLDER_NAME)
 
 
 def msg(text: str, flags: int = MB_OK | MB_ICONINFO) -> int:
@@ -128,6 +130,11 @@ def shortcut_paths():
             os.path.join(known_folder("Desktop"), APP_TITLE + ".lnk"))
 
 
+def legacy_shortcuts():
+    return (os.path.join(known_folder("Programs"), LEGACY_TITLE + ".lnk"),
+            os.path.join(known_folder("Desktop"), LEGACY_TITLE + ".lnk"))
+
+
 def write_registry(target: str, version: str, size_kb: int) -> None:
     import winreg
     exe = os.path.join(target, EXE_NAME)
@@ -170,7 +177,7 @@ def install(payload: str, version: str, argv) -> int:
             if silent:
                 log.error("Uygulama kapanmadi, kurulum iptal")
                 return 2
-            if msg("ALMS Ders İzleme açık. Lütfen kapatıp 'Yeniden Dene'ye basın.",
+            if msg(f"{APP_TITLE} açık. Lütfen kapatıp 'Yeniden Dene'ye basın.",
                    MB_RETRYCANCEL | MB_ICONINFO) != IDRETRY:
                 return 1
             deadline = time.time() + 30
@@ -205,9 +212,16 @@ def install(payload: str, version: str, argv) -> int:
 
     if "kisayolsuz" not in a:
         start_lnk, desk_lnk = shortcut_paths()
+        old_start, old_desk = legacy_shortcuts()
+        had_desktop = os.path.exists(desk_lnk) or os.path.exists(old_desk)  # kullanici sildiyse yeniden olusturma
+        for old in (old_start, old_desk):
+            try:
+                os.remove(old)
+            except OSError:
+                pass
         try:
             make_shortcut(start_lnk, exe, target)
-            if "guncelle" not in a or os.path.exists(desk_lnk):
+            if "guncelle" not in a or had_desktop:
                 make_shortcut(desk_lnk, exe, target)
             write_registry(target, version, size // 1024)
             log.info("Kisayollar ve 'Yuklu uygulamalar' kaydi olusturuldu")
@@ -236,7 +250,7 @@ def uninstall(app_dir: str, silent: bool = False) -> int:
     if not silent:
         remove_data = msg("Ayarlar, kayıtlar ve Windows kasasındaki ALMS şifren de silinsin mi?\n\n"
                           "(İndirdiğin ders materyallerine dokunulmaz.)", MB_YESNO | MB_ICONQ) == IDYES
-    for lnk in shortcut_paths():
+    for lnk in shortcut_paths() + legacy_shortcuts():
         try:
             os.remove(lnk)
         except OSError:

@@ -11,8 +11,8 @@ window.TOKEN = TOKEN; // modul sayfalari (ayni kaynak iframe) API'ye bununla eri
 // ---------------------------------------------------------------- temalar
 const THEMES = [
   { id: "galaksi", name: "Galaksi", note: "Samanyolu, yıldızlar", bg: "url(/ui/marka/galaksi.svg) 70% 50% / cover,#050816", card: "rgba(17,25,52,.8)", acc: "#22d3ee" },
-  { id: "gece", name: "Cyan Gece", note: "Sade ve düz", bg: "#0b1016", card: "#121a24", acc: "#22d3ee" },
-  { id: "nebula", name: "Nebula", note: "Mor–cyan uzay", bg: "radial-gradient(circle at 85% 0%,#a21caf,transparent 55%),radial-gradient(circle at 0% 100%,#0891b2,transparent 55%),#0a0618", card: "rgba(32,18,66,.8)", acc: "#22d3ee" },
+  { id: "gece", name: "Cyan Gece", note: "Karanlık gece gökyüzü", bg: "url(/ui/marka/gece.svg) 60% 50% / cover,#03060d", card: "rgba(9,16,30,.85)", acc: "#22d3ee" },
+  { id: "nebula", name: "Nebula", note: "Renkli bulutlar, derin uzay", bg: "url(/ui/marka/nebula.svg) 50% 40% / cover,#0a0618", card: "rgba(32,18,66,.8)", acc: "#22d3ee" },
   { id: "okyanus", name: "Okyanus", note: "Koyu turkuaz", bg: "radial-gradient(circle at 90% 0%,#0f766e,transparent 55%),#021417", card: "#062a31", acc: "#2dd4bf" },
   { id: "amoled", name: "AMOLED", note: "Tam siyah", bg: "#000", card: "#0d1116", acc: "#22d3ee" },
   { id: "aydinlik", name: "Aydınlık", note: "Açık, cyan vurgulu", bg: "linear-gradient(135deg,#eef6fb,#d9eef7)", card: "#fff", acc: "#0891b2" },
@@ -84,14 +84,15 @@ function render() {
   const loggedIn = S.app.loggedIn;
   $("#login-view").hidden = loggedIn;
   $("#app-view").hidden = !loggedIn;
-  if (!loggedIn) return;
+  if (!loggedIn) { renderSavedAccounts(); return; }
+  $("#nav-mods").textContent = (S.modules || []).length || "";
   $("#demo-banner").hidden = !S.app.demo;
   const err = S.account.error;
   $("#login-banner").hidden = !err; if (err) $("#login-banner").textContent = "ALMS'ye giriş yapılamadı: " + err;
   $("#app-ver").textContent = "Sürüm " + S.app.version;
   $("#loading-banner").hidden = !(S.summary.scanning || (!S.summary.lastScanTs && !err));
   $("#who-name").textContent = S.account.fullName || S.account.username || "—";
-  $("#who-avatar").textContent = (S.account.fullName || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toLocaleUpperCase("tr");
+  $("#who-avatar").textContent = ini(S.account.fullName || S.account.username);
   if (S.settings.theme && S.settings.theme !== document.documentElement.dataset.theme) applyTheme(S.settings.theme);
   $("#who-no").textContent = S.account.studentNo || "";
   const slots = Object.values(S.slots), open = slots.filter((x) => x.active).length;
@@ -112,7 +113,7 @@ function render() {
   // Ders listesinde bolme secilirken (acilir menu odakta) yeniden cizme: secim sifirlanmasin
   if (view === "dersler" && document.activeElement && document.activeElement.tagName === "SELECT") return;
   ({ ozet: renderOzet, bolmeler: renderSlots, dersler: renderLessons, ayarlar: renderSettings, hesap: renderAccount,
-     materyaller: renderMaterialsSettings }[view] || (() => {}))();
+     materyaller: renderMaterialsSettings, moduller: renderModules }[view] || (() => {}))();
 }
 
 // ---------------------------------------------------------------- ozet
@@ -199,11 +200,13 @@ function renderLessons() {
 
 // ---------------------------------------------------------------- ayarlar ve hesap
 let modsKey = "";
+const modIcon = (m) => m.icon ? `<span class="nicon">${esc(m.icon)}</span>` : '<svg class="ic"><use href="#i-modul"/></svg>';
+const ini = (n) => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toLocaleUpperCase("tr");
 function renderModulesNav() {
   const mods = S.modules || [], key = JSON.stringify(mods);
   if (key === modsKey) return;
   modsKey = key;
-  $("#nav-modules").innerHTML = mods.map((m) => `<a href="#m-${esc(m.id)}" data-view="m-${esc(m.id)}" class="nav">${esc(m.icon)} ${esc(m.title)}</a>`).join("");
+  $("#nav-modules").innerHTML = mods.map((m) => `<a href="#m-${esc(m.id)}" data-view="m-${esc(m.id)}" class="nav">${modIcon(m)}${esc(m.title)}</a>`).join("");
 }
 
 function renderUpdateBanner() {
@@ -225,7 +228,6 @@ function renderUpdateCard() {
   $("#u-status").textContent = text + (u.checkedAt ? ` · son denetim ${new Date(u.checkedAt * 1000).toLocaleTimeString("tr-TR")}` : "");
   $("#u-install").hidden = !(u.status === "available" || u.status === "ready");
   if (document.activeElement !== $("#u-mode")) $("#u-mode").value = S.settings.updateMode || "otomatik";
-  if (document.activeElement !== $("#u-url")) $("#u-url").value = S.settings.updateUrl || "";
 }
 
 function renderSettings() {
@@ -238,9 +240,6 @@ function renderSettings() {
   $("#s-sys").textContent = `Bu bilgisayar: ${sys.cores} çekirdek, ${(sys.totalMb / 1024).toFixed(1)} GB RAM (şu an ${(sys.availableMb / 1024).toFixed(1)} GB boş). Öneri: ${sys.suggested} ders. ${sys.reason}`;
   for (const [id, key] of [["#s-autonext", "autoNext"], ["#s-autolive", "autoLive"], ["#s-show", "showWindows"]]) $(id).checked = !!st[key];
   if (document.activeElement !== $("#s-margin")) $("#s-margin").value = st.marginPct;
-}
-function renderAccount() {
-  $("#a-name").textContent = S.account.fullName || "–"; $("#a-no").textContent = S.account.studentNo || S.account.username || "–";
 }
 
 async function saveSettings(body) {
@@ -395,6 +394,172 @@ document.addEventListener("change", (ev) => {
   else if (t.id === "m-assign") saveSettings({ includeAssignments: t.checked }).then(() => loadMaterials(true));
 });
 
+// ---------------------------------------------------------------- hesaplar
+function accRow(x, login) {
+  const u = esc(x.username);
+  return `<div class="acc-row ${x.active ? "on" : ""}"><div class="avatar">${esc(ini(x.name || x.username))}</div>
+    <div><b>${esc(x.name || x.username)}</b><small>Öğrenci no ${u}</small></div>
+    <div class="acts">${login ? `<button class="btn sm primary" data-acc-switch="${u}">Giriş</button>`
+      : x.active ? '<span class="chip ok">Etkin</span>' : `<button class="btn sm" data-acc-switch="${u}"><svg class="ic"><use href="#i-gec"/></svg>Geç</button>`}
+      ${login ? "" : `<button class="btn sm danger" data-acc-remove="${u}" title="Hesabı kaldır"><svg class="ic"><use href="#i-cop"/></svg></button>`}</div></div>`;
+}
+function renderSavedAccounts() {
+  const accs = (S && S.accounts) || [], box = $("#l-saved");
+  box.hidden = !accs.length;
+  const html = accs.length ? '<p class="muted small" style="margin:0">Kayıtlı hesaplar</p>' + accs.map((x) => accRow(x, true)).join("") : "";
+  if (box.innerHTML !== html) box.innerHTML = html;
+}
+function renderAccount() {
+  const a = S.account, accs = S.accounts || [], open = Object.values(S.slots).filter((x) => x.active).length;
+  const hero = a.username ? `<div class="avatar">${esc(ini(a.fullName || a.username))}</div>
+    <div><h2>${esc(a.fullName || a.username)}</h2><span class="chip ok">Etkin hesap</span></div>
+    <div><button class="btn danger sm" id="logout-btn">Çıkış yap ve şifreyi sil</button></div>
+    <div class="meta" style="grid-column:2/4"><span>Öğrenci no <b>${esc(a.studentNo || a.username)}</b></span><span>Okul <b>Kapadokya Üniversitesi</b></span>
+      <span>Şifre <b>Windows Kimlik Bilgisi Yöneticisi'nde (şifreli)</b></span>
+      <span>Dersler <b>${S.summary.completed} / ${S.summary.total} tamamlandı</b></span><span>Açık bölme <b>${open}</b></span></div>`
+    : '<div class="acc-empty">Etkin hesap yok.</div>';
+  if ($("#acc-hero").innerHTML !== hero) $("#acc-hero").innerHTML = hero;
+  const list = accs.map((x) => accRow(x, false)).join("") || '<span class="muted">Kayıtlı hesap yok.</span>';
+  if ($("#acc-list").innerHTML !== list) $("#acc-list").innerHTML = list;
+  if (!$("#acc-add").hidden) {
+    const w = Object.values(S.slots).filter((x) => x.active).length;
+    $("#acc-warn").textContent = w ? `Şu an ${w} ders açık. Yeni hesaba geçince açık dersler hemen kapatılır, indirmeler iptal edilir.` : "Yeni hesap eklenince bu hesaba geçilir; eski hesap kayıtlı kalır.";
+  }
+}
+function showSwitching(on, text = "") {
+  let o = $("#switching");
+  if (!on) { if (o) o.remove(); return; }
+  if (!o) { o = document.createElement("div"); o.id = "switching"; o.className = "switching"; document.body.appendChild(o); }
+  o.innerHTML = `<div><span class="spinner"></span><span>${esc(text)}</span></div>`;
+}
+async function workSummary() {
+  const open = Object.values(S.slots).filter((x) => x.active).length;
+  let dl = 0;
+  try { const c = (await api("/api/downloads")).counts || {}; dl = (c.queued || 0) + (c.downloading || 0); } catch (e) { /* sessiz */ }
+  return [open ? `${open} açık ders` : "", dl ? `${dl} indirme` : ""].filter(Boolean).join(" ve ");
+}
+async function guardedAccountAction(text, fn) {
+  const w = await workSummary();
+  if (w && !(await confirmBox(`${w} var. ${text} Bunlar hemen durdurulur: açık dersler kapatılır, indirmeler iptal edilir. Devam edilsin mi?`, "Devam et", false))) return false;
+  showSwitching(true, "Hesap değiştiriliyor…");
+  try { await fn(); } finally { showSwitching(false); }
+  return true;
+}
+async function switchAccount(u) {
+  const wasLogin = !S.app.loggedIn;
+  if (wasLogin) { try { await api("/api/accounts/switch", "POST", { username: u }); location.hash = "#ozet"; toast("Giriş yapıldı. Dersler taranıyor…"); } catch (e) { const err = $("#l-err"); err.textContent = e.message; err.hidden = false; } return; }
+  const ok = await guardedAccountAction("Hesap değişiyor.", async () => {
+    const r = await api("/api/accounts/switch", "POST", { username: u });
+    toast(`Hesap değişti${r.closedLessons ? `; ${r.closedLessons} ders kapatıldı` : ""}${r.cancelledDownloads ? `, ${r.cancelledDownloads} indirme iptal edildi` : ""}.`);
+  });
+  if (ok) { M.courses = null; M.classId = null; M.items = []; }
+}
+async function removeAccount(u) {
+  const x = (S.accounts || []).find((a) => a.username === u);
+  const active = x && x.active;
+  if (!(await confirmBox(`${x && x.name ? x.name : u} hesabı kaldırılsın mı? Şifresi bu bilgisayardaki Windows kasasından silinir.${active ? " Etkin hesap olduğu için açık dersler kapanır ve indirmeler iptal edilir." : ""}`, "Hesabı kaldır"))) return;
+  if (active) await guardedAccountAction("Etkin hesap kaldırılıyor.", () => api("/api/accounts/remove", "POST", { username: u }));
+  else await api("/api/accounts/remove", "POST", { username: u });
+  toast("Hesap kaldırıldı.");
+}
+$("#acc-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const btn = $("#acc-save"), err = $("#acc-err"); err.hidden = true;
+  const body = { username: $("#acc-user").value.trim(), password: $("#acc-pass").value };
+  btn.disabled = true;
+  try {
+    const ok = await guardedAccountAction("Yeni hesaba geçiliyor.", async () => {
+      const r = await api("/api/login", "POST", body);
+      toast(`Hesap eklendi ve etkinleştirildi${r.closedLessons ? `; ${r.closedLessons} ders kapatıldı` : ""}.`);
+    });
+    if (ok) { $("#acc-form").reset(); $("#acc-add").hidden = true; M.courses = null; M.classId = null; M.items = []; }
+  } catch (e) { err.textContent = e.message; err.hidden = false; }
+  finally { btn.disabled = false; }
+  load();
+});
+document.querySelector(".side-foot").addEventListener("click", () => { location.hash = "#hesap"; });
+
+// ---------------------------------------------------------------- moduller
+const MD = { list: [], catalog: [], sel: null, tab: "kurulu", dir: "" };
+async function loadModules() {
+  try {
+    const r = await api("/api/modules");
+    MD.list = r.modules; MD.catalog = r.catalog; MD.dir = r.extensionsDir;
+    if (!MD.sel || !MD.list.some((m) => m.id === MD.sel)) MD.sel = MD.list.length ? MD.list[0].id : null;
+    if (view === "moduller") renderModules();
+  } catch (e) { toast("Modüller alınamadı: " + e.message); }
+}
+const modChips = (m) => [
+  m.builtin ? '<span class="chip blue">Dahili</span>' : '<span class="chip">Harici</span>',
+  m.error ? '<span class="chip bad">Hata</span>' : !m.enabled ? '<span class="chip warn">Kapalı</span>' : m.restartNeeded ? '<span class="chip warn">Yeniden başlat</span>' : '<span class="chip ok">Çalışıyor</span>',
+].join(" ");
+function renderModules() {
+  document.querySelectorAll("[data-modtab]").forEach((b) => b.classList.toggle("on", b.dataset.modtab === MD.tab));
+  $("#mod-count").textContent = MD.list.length || "";
+  const q = $("#mod-q").value.trim().toLocaleLowerCase("tr");
+  let rows;
+  if (MD.tab === "kurulu") {
+    const list = MD.list.filter((m) => !q || (m.title + m.description + m.author).toLocaleLowerCase("tr").includes(q));
+    rows = list.map((m) => `<button class="mrow ${m.id === MD.sel ? "on" : ""} ${m.enabled ? "" : "off"}" data-modsel="${esc(m.id)}">
+      <div class="mtile">${modIcon(m)}</div><div><b>${esc(m.title)}</b><small>${esc(m.description || m.author || "Açıklama yok")}</small></div>
+      <span class="chip">v${esc(m.version)}</span></button>`).join("") ||
+      (MD.list.length ? '<span class="muted">Aramaya uyan modül yok.</span>' : '<span class="muted">Henüz modül kurulu değil. Sağ üstteki “Modül ekle” ile bir .zip paketi ekleyebilirsin.</span>');
+  } else {
+    rows = (MD.catalog.filter((c) => !q || (c.title + c.description).toLocaleLowerCase("tr").includes(q)).map((c) => `<div class="cat-card">
+      <div class="mtile"><svg class="ic"><use href="#i-modul"/></svg></div><div><b>${esc(c.title)}</b> <span class="chip warn">${esc(c.status)}</span>
+      <div class="muted small" style="margin-top:4px">${esc(c.description)}</div></div></div>`).join("")) || '<span class="muted">Şimdilik önerilen modül yok.</span>';
+    rows += '<p class="fine">Kendi modülünü yazmak için docs/moduller.md dosyasına bak. Modüller bu uygulamaya .zip paketi olarak eklenir.</p>';
+  }
+  if ($("#mod-rows").innerHTML !== rows) $("#mod-rows").innerHTML = rows;
+  const m = MD.list.find((x) => x.id === MD.sel);
+  const detail = m ? `<div class="md-head"><div class="mtile big">${modIcon(m)}</div>
+      <div><h2>${esc(m.title)}</h2><div class="sub"><span>v${esc(m.version)}</span>${m.author ? `<span>${esc(m.author)}</span>` : ""}${modChips(m)}</div></div></div>
+    <div class="md-acts">
+      ${m.hasPage ? `<button class="btn primary" data-modopen="${esc(m.id)}" ${m.running ? "" : "disabled"}><svg class="ic"><use href="#i-play"/></svg>Aç</button>` : ""}
+      <button class="btn" data-modtoggle="${esc(m.id)}" data-on="${m.enabled ? 0 : 1}">${m.enabled ? "Devre dışı bırak" : "Etkinleştir"}</button>
+      ${m.builtin ? "" : `<button class="btn danger" data-modremove="${esc(m.id)}"><svg class="ic"><use href="#i-cop"/></svg>Sil</button>`}</div>
+    <p class="md-desc">${esc(m.description || "Bu modül için açıklama yazılmamış.")}</p>
+    <div class="md-tabs"><div><h3>Bilgiler</h3><dl class="md-kv">
+        <dt>Kimlik</dt><dd>${esc(m.id)}</dd><dt>Sürüm</dt><dd>${esc(m.version)}</dd><dt>Yazar</dt><dd>${esc(m.author || "–")}</dd>
+        <dt>Kaynak</dt><dd>${m.builtin ? "Uygulamayla gelir" : "Sonradan eklendi"}</dd>
+        <dt>API uçları</dt><dd>${m.apiCount}</dd><dt>Sayfa</dt><dd>${m.hasPage ? "Var (sol menüde görünür)" : "Yok"}</dd>
+        ${m.homepage ? `<dt>Adres</dt><dd>${esc(m.homepage)}</dd>` : ""}<dt>Konum</dt><dd>${esc(m.path)}</dd></dl></div>
+      <div><h3>İzinler</h3>${m.permissions.length ? `<ul class="md-perms">${m.permissions.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : '<span class="muted">Modül bir izin belirtmemiş.</span>'}</div></div>
+    ${m.error ? `<div class="md-note">Modül yüklenemedi: ${esc(m.error)}</div>` : ""}
+    ${m.restartNeeded && !m.error ? '<div class="md-note">Değişikliğin etkinleşmesi için uygulamayı kapatıp yeniden aç.</div>' : ""}
+    <div class="md-note">Modüller uygulamayla aynı yetkiyle çalışır; ALMS oturumunu ve bilgisayarındaki dosyaları kullanabilir. Sadece güvendiğin kaynaklardan modül ekle.</div>`
+    : `<div class="mods-empty"><div class="mtile big"><svg class="ic"><use href="#i-modul"/></svg></div><b>${MD.list.length ? "Bir modül seç" : "Modül yok"}</b>
+       <span>${MD.list.length ? "Ayrıntılarını burada göreceksin." : "Modüller uygulamaya yeni bölümler ekler. “Modül ekle” ile .zip paketi yükle."}</span></div>`;
+  if ($("#mod-detail").innerHTML !== detail) $("#mod-detail").innerHTML = detail;
+}
+$("#mod-q").addEventListener("input", () => renderModules());
+$("#mod-file").addEventListener("change", async (ev) => {
+  const file = ev.target.files[0]; ev.target.value = "";
+  if (!file) return;
+  try {
+    const r = await fetch("/api/modules/inspect", { method: "POST", headers: { "X-App-Token": TOKEN, "Content-Type": "application/zip" }, body: file });
+    const js = await r.json().catch(() => ({}));
+    if (!r.ok || js.ok === false) throw new Error(js.error || "HTTP " + r.status);
+    const m = js.manifest;
+    $("#md-title").textContent = js.replaces ? "Modül güncellensin mi?" : "Modül kurulsun mu?";
+    $("#md-body").innerHTML = `<dl class="md-kv" style="margin-bottom:12px"><dt>Ad</dt><dd><b>${esc(m.title)}</b></dd><dt>Sürüm</dt><dd>${esc(m.version)}${js.replaces ? ` (şimdiki: ${esc(js.replaces.version)})` : ""}</dd>
+      <dt>Yazar</dt><dd>${esc(m.author || "–")}</dd><dt>Açıklama</dt><dd>${esc(m.description || "–")}</dd>
+      <dt>İzinler</dt><dd>${m.permissions.length ? m.permissions.map(esc).join(", ") : "belirtilmemiş"}</dd></dl>
+      ${js.warnings.map((w) => `<div class="md-note">${esc(w)}</div>`).join("")}
+      <div class="md-note">Modül uygulamayla aynı yetkiyle çalışır: ALMS oturumunu ve bilgisayarındaki dosyaları kullanabilir. Sadece güvendiğin kişiden aldığın modülü kur.</div>`;
+    const d = $("#mod-dialog");
+    d.onclose = async () => {
+      if (d.returnValue !== "yes") return;
+      try {
+        await api("/api/modules/install", "POST", { token: js.token });
+        toast("Modül kuruldu. Çalışması için uygulamayı kapatıp yeniden aç.", 6000);
+        MD.sel = m.id; MD.tab = "kurulu"; await loadModules();
+      } catch (e) { toast("Kurulamadı: " + e.message); }
+    };
+    d.showModal();
+  } catch (e) { toast("Paket kabul edilmedi: " + e.message, 6000); }
+});
+
 // ---------------------------------------------------------------- kayitlar
 async function loadLogs() {
   if (view !== "kayitlar") return;
@@ -407,7 +572,7 @@ async function loadLogs() {
 }
 
 // ---------------------------------------------------------------- olaylar
-function route() { view = (location.hash.replace("#", "") || "ozet"); if (S) render(); loadLogs(); loadDownloads(); }
+function route() { view = (location.hash.replace("#", "") || "ozet"); if (S) render(); loadLogs(); loadDownloads(); if (view === "moduller") loadModules(); }
 window.addEventListener("hashchange", route);
 
 $("#login-form").addEventListener("submit", async (ev) => {
@@ -490,13 +655,31 @@ document.addEventListener("click", async (ev) => {
         await api("/api/update/install", "POST", {}); toast("Güncelleme hazırlanıyor…");
       }
     }
-    else if (t.id === "u-url-save") await saveSettings({ updateUrl: $("#u-url").value.trim() });
-    else if (t.dataset.themePick) { applyTheme(t.dataset.themePick); renderThemes(); await saveSettings({ theme: t.dataset.themePick }); }
-    else if (t.id === "logout-btn") {
-      if (await confirmBox("Çıkış yapılsın mı? Açık dersler kapanır ve şifren bu bilgisayardaki Windows kasasından silinir.", "Çıkış yap")) {
-        await api("/api/logout", "POST", {}); toast("Çıkış yapıldı.");
-      }
+    else if (t.id === "s-reset") {
+      if (await confirmBox("Ayarlar varsayılana dönsün mü? (Tema, indirme klasörü ve aynı anda izlenecek ders sayısı korunur.)", "Varsayılana dön", false))
+        await saveSettings({ resetDefaults: true });
     }
+    else if (t.dataset.accSwitch) await switchAccount(t.dataset.accSwitch);
+    else if (t.dataset.accRemove) await removeAccount(t.dataset.accRemove);
+    else if (t.id === "acc-add-btn") { $("#acc-add").hidden = !$("#acc-add").hidden; if (!$("#acc-add").hidden) { renderAccount(); $("#acc-user").focus(); } }
+    else if (t.id === "acc-cancel") { $("#acc-add").hidden = true; $("#acc-err").hidden = true; $("#acc-form").reset(); }
+    else if (t.dataset.modtab) { MD.tab = t.dataset.modtab; renderModules(); return; }
+    else if (t.dataset.modsel) { MD.sel = t.dataset.modsel; renderModules(); return; }
+    else if (t.id === "mod-add") { $("#mod-file").click(); return; }
+    else if (t.dataset.modopen) { location.hash = "#m-" + t.dataset.modopen; return; }
+    else if (t.dataset.modtoggle) {
+      const on = t.dataset.on === "1";
+      const r = await api("/api/modules/enabled", "POST", { id: t.dataset.modtoggle, enabled: on });
+      toast(on ? (r.module.running ? "Modül etkinleştirildi." : "Etkinleştirildi; çalışması için uygulamayı kapatıp yeniden aç.") : "Modül devre dışı bırakıldı.");
+      await loadModules();
+    }
+    else if (t.dataset.modremove) {
+      const m = MD.list.find((x) => x.id === t.dataset.modremove);
+      if (await confirmBox(`'${m ? m.title : t.dataset.modremove}' modülü silinsin mi? Modülün dosyaları ve kaydettiği veriler silinir.`, "Modülü sil")) {
+        await api("/api/modules/remove", "POST", { id: t.dataset.modremove, deleteData: true }); toast("Modül silindi."); MD.sel = null; await loadModules();
+      }
+    }    else if (t.dataset.themePick) { applyTheme(t.dataset.themePick); renderThemes(); await saveSettings({ theme: t.dataset.themePick }); }
+    else if (t.id === "logout-btn") await removeAccount(S.account.username);
     else if (t.parentElement && t.parentElement.id === "lesson-filter") {
       lessonFilter = t.dataset.f; document.querySelectorAll("#lesson-filter button").forEach((b) => b.classList.toggle("on", b === t));
     }

@@ -42,7 +42,7 @@ class InstanceLock:
             self._fh = None
 
 
-def message_box(text: str, title: str = "ALMS Ders İzleme") -> None:
+def message_box(text: str, title: str = "Cyan Ders Yardımcısı") -> None:
     """Konsol olmayan pakette kullaniciya mesaj gostermek icin Windows mesaj kutusu."""
     if os.name == "nt":
         try:

@@ -86,6 +86,11 @@ class DemoClient:
     async def start(self): pass
     async def close(self): pass
 
+    async def check_login(self, username: str, password: str) -> Dict[str, str]:
+        if password == "yanlis":
+            raise AlmsError("ALMS kullanıcı adı veya şifresi kabul edilmedi (demo: 'yanlis' şifresi reddedilir).")
+        return {"fullName": "DEMO ÖĞRENCİ", "studentNo": username}
+
     async def set_credentials(self, username: str, password: str) -> bool:
         if password == "yanlis":
             raise AlmsError("ALMS kullanıcı adı veya şifresi kabul edilmedi (demo: 'yanlis' şifresi reddedilir).")

@@ -2,7 +2,7 @@
 
 - ALMS sifresi: Windows Kimlik Bilgisi Yoneticisi (keyring -> WinVault). Kasa Windows hesabina bagli,
   DPAPI ile sifrelidir; baska bir Windows kullanicisi ya da baska bir bilgisayar okuyamaz. Dosyaya ASLA yazilmaz.
-- Kullanici adi, ayarlar, ders onbellegi: %APPDATA%\\ALMS Ders Izleme (gizli bilgi icermez).
+- Hesap listesi (sadece kullanici adlari), ayarlar, ders onbellegi: %APPDATA%\\ALMS Ders Izleme (gizli bilgi icermez).
 """
 import json
 import os
@@ -20,7 +20,10 @@ def default_folder() -> str:
 
 
 class SecureStorage(Storage):
-    ACCOUNT = "account.json"  # sadece kullanici adi
+    """Coklu hesap: hesap listesi accounts.json'da (sadece kullanici adi + gorunen ad), her hesabin sifresi
+    kasada ayri kayit. 'Etkin' hesap motorun kullandigi hesaptir."""
+    ACCOUNT = "account.json"    # eski surum: tek hesap (ilk acilista accounts.json'a tasinir)
+    ACCOUNTS = "accounts.json"  # {"active": "...", "accounts": [{"username", "name"}]}
 
     def __init__(self, folder: Optional[str] = None, keyring_backend: Any = None):
         super().__init__(folder or default_folder())
@@ -28,33 +31,80 @@ class SecureStorage(Storage):
             import keyring as keyring_backend  # noqa: N813
         self.kr = keyring_backend
 
+    # --- hesap listesi
+    def _accounts_doc(self) -> dict:
+        js = self._read(self.ACCOUNTS)
+        if isinstance(js, dict) and isinstance(js.get("accounts"), list):
+            return {"active": str(js.get("active") or ""),
+                    "accounts": [a for a in js["accounts"] if isinstance(a, dict) and a.get("username")]}
+        old = self._read(self.ACCOUNT)  # eski tek hesaplı surumden tasi
+        if isinstance(old, dict) and old.get("username"):
+            doc = {"active": old["username"], "accounts": [{"username": old["username"], "name": ""}]}
+            self._write(self.ACCOUNTS, doc)
+            try:
+                os.remove(self._path(self.ACCOUNT))
+            except OSError:
+                pass
+            return doc
+        return {"active": "", "accounts": []}
+
+    def list_accounts(self) -> list:
+        doc = self._accounts_doc()
+        return [{"username": a["username"], "name": a.get("name", ""), "active": a["username"] == doc["active"]}
+                for a in doc["accounts"]]
+
+    def get_password(self, username: str) -> str:
+        try:
+            return self.kr.get_password(KEYRING_SERVICE, username) or ""
+        except Exception:
+            return ""
+
+    def has_account(self, username: str) -> bool:
+        return any(a["username"] == username for a in self._accounts_doc()["accounts"])
+
+    def set_account_name(self, username: str, name: str) -> None:
+        doc = self._accounts_doc()
+        for a in doc["accounts"]:
+            if a["username"] == username and name and a.get("name") != name:
+                a["name"] = name
+                self._write(self.ACCOUNTS, doc)
+
+    def set_active(self, username: str) -> None:
+        doc = self._accounts_doc()
+        if any(a["username"] == username for a in doc["accounts"]):
+            doc["active"] = username
+            self._write(self.ACCOUNTS, doc)
+
+    def remove_account(self, username: str) -> None:
+        """Hesabi listeden ve kasadan siler. Etkin hesapsa etkin hesap kalmaz."""
+        doc = self._accounts_doc()
+        doc["accounts"] = [a for a in doc["accounts"] if a["username"] != username]
+        if doc["active"] == username:
+            doc["active"] = ""
+        self._write(self.ACCOUNTS, doc)
+        self._delete_password(username)
+
+    # --- Storage arayuzu (motor/istemci bunlari kullanir)
     def load_credentials(self) -> Tuple[str, str]:
-        js = self._read(self.ACCOUNT)
-        username = js.get("username", "") if isinstance(js, dict) else ""
+        username = self._accounts_doc()["active"]
         if not username:
             return "", ""
-        try:
-            password = self.kr.get_password(KEYRING_SERVICE, username) or ""
-        except Exception:
-            password = ""
-        return username, password
+        return username, self.get_password(username)
 
     def save_credentials(self, username: str, password: str) -> None:
-        old = self.load_credentials()[0]
+        """Hesabi ekler/gunceller ve etkin yapar. Diger hesaplarin sifresi silinmez."""
         self.kr.set_password(KEYRING_SERVICE, username, password)
-        self._write(self.ACCOUNT, {"username": username})
-        if old and old != username:
-            self._delete_password(old)
+        doc = self._accounts_doc()
+        if not any(a["username"] == username for a in doc["accounts"]):
+            doc["accounts"].append({"username": username, "name": ""})
+        doc["active"] = username
+        self._write(self.ACCOUNTS, doc)
 
     def forget_credentials(self) -> None:
-        """Hesabi tamamen unutur: kasadaki sifre ve kullanici adi silinir."""
-        username = self.load_credentials()[0]
+        """Etkin hesabi unutur: kasadaki sifre ve listedeki kayit silinir."""
+        username = self._accounts_doc()["active"]
         if username:
-            self._delete_password(username)
-        try:
-            os.remove(self._path(self.ACCOUNT))
-        except FileNotFoundError:
-            pass
+            self.remove_account(username)
 
     def _delete_password(self, username: str) -> None:
         try:

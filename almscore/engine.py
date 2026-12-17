@@ -90,6 +90,7 @@ class Engine:
         self.lock = asyncio.Lock()
         self._task: Optional[asyncio.Task] = None
         self.scanning = False  # ilk tarama suruyor mu (arayuz "yukleniyor" gostersin)
+        self.switching = False  # hesap degisiyor: yeni is acilmaz, dongu bekler
 
     # ------------------------------------------------------------------ yasam dongusu
     async def start(self, run_loop: bool = True, scan_in_background: bool = False) -> None:
@@ -186,12 +187,29 @@ class Engine:
         """Yeni ALMS hesabi (once giris denenir). Hesap degistiyse eski hesabin dersleri unutulur."""
         changed = await self.client.set_credentials(username, password)
         if changed:
-            self.courses = []
-            self.cached_lessons = []
+            self.reset_account_state()
         try:
             await self.scan()
         except Exception as e:
             log.warning(f"Giris sonrasi tarama hatasi: {e}")
+
+    def reset_account_state(self) -> None:
+        """Hesap degisince eski hesaba ait her sey unutulur (dersler, canli giris kayitlari, bekleme sureleri)."""
+        self.courses = []
+        self.cached_lessons = []
+        self.joined_live_ids.clear()
+        self.live_attempts.clear()
+        self.live_seen_raw.clear()
+        self.cooldown.clear()
+        self.live_now = set()
+        self.live_check_ok = False
+        self.last_sync_ok = False
+
+    async def close_all_slots(self) -> int:
+        """Tum bolmeleri hemen kapatir (bolmeler birlikte kapanir). Kapatilan ders sayisini dondurur."""
+        active = [s for s in self.slot_ids if self.slots[s]["active"]]
+        await asyncio.gather(*(self.close_slot(s) for s in self.slot_ids), return_exceptions=True)
+        return len(active)
 
     # ------------------------------------------------------------------ tarama
     async def fetch_courses(self) -> List[Dict[str, str]]:
@@ -242,6 +260,8 @@ class Engine:
                 if self.slots[s]["active"] and self.slots[s]["lesson"]}
 
     async def open_lesson(self, slot: int, activity_id: str, live: bool = False) -> Dict[str, Any]:
+        if self.switching:
+            raise ValueError("Hesap değiştiriliyor, birazdan tekrar deneyin.")
         if slot not in self.slots:
             raise ValueError(f"Geçersiz bölme numarası (1-{len(self.slot_ids)} olmalı)")
         lesson = self.find_lesson(activity_id)
@@ -375,7 +395,7 @@ class Engine:
 
     async def auto_fill(self) -> None:
         """7/24 mod: 'Bitenin yerine siradakini ac' aciksa bos bolmeleri doldurur."""
-        if not self.auto_next:
+        if not self.auto_next or self.switching:
             return
         if all(self.slots[s]["active"] for s in self.slot_ids):
             return
@@ -522,8 +542,8 @@ class Engine:
     # ------------------------------------------------------------------ ana dongu
     async def tick(self, n: int) -> None:
         """Dakikada bir calisan tek tur (testlerde dogrudan cagrilabilir)."""
-        if not (self.client.username and self.client.password):
-            return  # hesap girilmemis (masaustunde ilk acilis / cikis yapilmis)
+        if self.switching or not (self.client.username and self.client.password):
+            return  # hesap girilmemis (masaustunde ilk acilis / cikis yapilmis) ya da hesap degisiyor
         try:
             if self.auto_live:
                 await self.check_live_list()

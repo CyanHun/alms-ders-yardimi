@@ -28,13 +28,14 @@ from almscore.timeutil import TR_OFFSET
 from almscore.materials import build_materials, week_map
 
 from . import resources
+from .modules import paket
 from .downloader import DownloadManager, default_download_dir, open_in_explorer, windows_downloads_dir
 from .secure_storage import SecureStorage
 from .updater import CHECK_EVERY_S, Updater
 
 log = logging.getLogger("almscore.app")
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.7.0"
 # Guncellemeden once acik bolmeler, ALMS'nin sayim blogunu tamamladiginda (kaybolacak sure bu kadar sn'den az) kapatilir
 DRAIN_MAX_UNSAVED_S = 30
 
@@ -86,7 +87,7 @@ class AppServer:
         self.show_windows = bool(st.get("showWindows", False))
         self.download_dir = st.get("downloadDir") or default_download_dir()
         self.split_weeks = bool(st.get("splitWeeks", True))
-        self.include_assignments = bool(st.get("includeAssignments", False))
+        self.include_assignments = bool(st.get("includeAssignments", True))
         self.downloads = DownloadManager(engine.client, lambda: {"downloadDir": self.download_dir,
                                                                  "splitWeeks": self.split_weeks})
         self._materials: Dict[str, Dict[str, Any]] = {}  # classId -> {"ts", "items"}
@@ -94,6 +95,9 @@ class AppServer:
         self.update_mode = st.get("updateMode", "otomatik")  # otomatik | bildir | kapali
         self.theme = st.get("theme", "galaksi")
         self.update_url = st.get("updateUrl", "")
+        self.disabled_modules = set(st.get("disabledModules") or [])
+        self.removed_modules: set = set()
+        self._pending_modules: Dict[str, Dict[str, Any]] = {}  # inceleme sonrasi kurulmayi bekleyen paketler
         self.updater = Updater(APP_VERSION, storage.folder,
                                lambda: {"updateMode": self.update_mode, "updateUrl": self.update_url})
         self.request_quit = None  # app.py ayarlar: uygulamayi kapatir (guncelleme kurulurken)
@@ -104,13 +108,15 @@ class AppServer:
 
     # ------------------------------------------------------------------ sunucu
     def make_app(self) -> web.Application:
-        app = web.Application(middlewares=[self._guard])
+        app = web.Application(middlewares=[self._guard], client_max_size=paket.MAX_ZIP + 1024 * 1024)
         r = app.router
         r.add_get("/", self.index)
         r.add_static("/ui/", UI_DIR)
         r.add_get("/api/state", self.state)
         r.add_post("/api/login", self.login)
         r.add_post("/api/logout", self.logout)
+        r.add_post("/api/accounts/switch", self.account_switch)
+        r.add_post("/api/accounts/remove", self.account_remove)
         r.add_post("/api/open", self.open)
         r.add_post("/api/close", self.close)
         r.add_post("/api/fill", self.fill)
@@ -128,6 +134,10 @@ class AppServer:
         r.add_post("/api/update/check", self.update_check)
         r.add_post("/api/update/install", self.update_install)
         r.add_get("/api/modules", self.modules_list)
+        r.add_post("/api/modules/enabled", self.module_enabled)
+        r.add_post("/api/modules/inspect", self.module_inspect)
+        r.add_post("/api/modules/install", self.module_install)
+        r.add_post("/api/modules/remove", self.module_remove)
         from . import modules as mods
         mods.load_all(app, self)
         return app
@@ -160,6 +170,9 @@ class AppServer:
         host = request.headers.get("Host", "")
         if self.port and host not in (f"127.0.0.1:{self.port}", f"localhost:{self.port}"):
             return web.Response(status=403, text="host")
+        m = re.match(r"^/(?:api/m|modules)/([a-z0-9-]+)/", request.path)
+        if m and (m.group(1) in self.disabled_modules or m.group(1) in self.removed_modules):
+            return web.json_response({"ok": False, "error": "Bu modül kapalı."}, status=403)
         if request.path.startswith("/api/"):
             tok = request.headers.get("X-App-Token", "")
             if not hmac.compare_digest(tok, self.token):
@@ -197,7 +210,42 @@ class AppServer:
         st["system"] = resources.suggest_for_this_pc(eng.player.max_slots)
         st["update"] = {**self.updater.public(), "draining": self.draining}
         st["modules"] = self.modules_public()
+        st["accounts"] = self.storage.list_accounts()
+        st["switching"] = eng.switching
         return web.json_response(st)
+
+    async def _stop_everything(self, reason: str) -> Dict[str, int]:
+        """Hesap degisirken/silinirken eski hesabin tum islerini hemen durdurur: acik dersler kapatilir,
+        indirmeler iptal edilir, materyal onbellegi temizlenir."""
+        eng = self.engine
+        closed = await eng.close_all_slots()
+        cancelled = await self.downloads.cancel_all()
+        self.downloads.jobs.clear()
+        self.downloads.order.clear()
+        self._materials.clear()
+        log.info(f"{reason}: {closed} acik ders kapatildi, {cancelled} indirme iptal edildi")
+        return {"closedLessons": closed, "cancelledDownloads": cancelled}
+
+    async def _switch_to(self, username: str, password: str) -> Dict[str, Any]:
+        """Hesap ekler/degistirir. Once yeni bilgiler denenir (yanlissa hicbir sey durmaz); sonra eski hesabin
+        isleri durdurulur, yeni hesaba gecilir."""
+        eng, c = self.engine, self.engine.client
+        profile = await c.check_login(username, password)
+        stopped = {"closedLessons": 0, "cancelledDownloads": 0}
+        if eng.switching:
+            raise ValueError("Hesap değiştiriliyor, birazdan tekrar deneyin.")
+        eng.switching = True
+        try:
+            if c.username and c.username != username:
+                stopped = await self._stop_everything(f"Hesap degisiyor ({c.username} -> {username})")
+            await eng.set_account(username, password)
+            name = (c.profile or {}).get("fullName") or profile.get("fullName", "")
+            self.storage.set_account_name(username, name)
+        finally:
+            eng.switching = False
+        # 7/24 mod aciksa dakikalik donguyu beklemeden bolmeleri hemen doldur
+        asyncio.create_task(self.engine.auto_fill())
+        return stopped
 
     async def login(self, request: web.Request):
         body = await request.json()
@@ -205,22 +253,52 @@ class AppServer:
         password = str(body.get("password") or "")
         if not username or not password:
             raise ValueError("Öğrenci numarası ve şifre gerekli.")
-        await self.engine.set_account(username, password)
-        # 7/24 mod aciksa dakikalik donguyu beklemeden bolmeleri hemen doldur
-        asyncio.create_task(self.engine.auto_fill())
-        return web.json_response({"ok": True, "account": self.engine.client.account_public()})
+        stopped = await self._switch_to(username, password)
+        return web.json_response({"ok": True, "account": self.engine.client.account_public(), **stopped})
+
+    async def account_switch(self, request: web.Request):
+        """Kayitli bir hesaba gecer (sifre Windows kasasindan okunur)."""
+        body = await request.json()
+        username = str(body.get("username") or "").strip()
+        if not self.storage.has_account(username):
+            raise ValueError("Bu hesap kayıtlı değil.")
+        if username == self.engine.client.username:
+            return web.json_response({"ok": True, "account": self.engine.client.account_public(),
+                                      "closedLessons": 0, "cancelledDownloads": 0})
+        password = self.storage.get_password(username)
+        if not password:
+            raise ValueError("Bu hesabın şifresi Windows kasasında bulunamadı. Hesabı kaldırıp yeniden ekleyin.")
+        stopped = await self._switch_to(username, password)
+        return web.json_response({"ok": True, "account": self.engine.client.account_public(), **stopped})
+
+    async def _forget_active(self) -> None:
+        c = self.engine.client
+        self.engine.switching = True
+        try:
+            await self._stop_everything(f"Hesap siliniyor ({c.username})")
+            self.storage.forget_credentials()
+            c.username = c.password = ""
+            c.access_token = None
+            c.profile = {}
+            self.engine.reset_account_state()
+        finally:
+            self.engine.switching = False
 
     async def logout(self, request: web.Request):
-        for s in list(self.engine.slot_ids):
-            await self.engine.close_slot(s)
-        self.storage.forget_credentials()
-        c = self.engine.client
-        c.username = c.password = ""
-        c.access_token = None
-        c.profile = {}
-        self.engine.cached_lessons = []
-        self.engine.courses = []
+        await self._forget_active()
         log.info("Hesaptan cikis yapildi, sifre Windows kasasindan silindi")
+        return web.json_response({"ok": True})
+
+    async def account_remove(self, request: web.Request):
+        body = await request.json()
+        username = str(body.get("username") or "").strip()
+        if not self.storage.has_account(username):
+            raise ValueError("Bu hesap kayıtlı değil.")
+        if username == self.engine.client.username:
+            await self._forget_active()
+        else:
+            self.storage.remove_account(username)
+        log.info(f"Hesap kaldirildi: {username}")
         return web.json_response({"ok": True})
 
     async def open(self, request: web.Request):
@@ -255,6 +333,10 @@ class AppServer:
     async def settings(self, request: web.Request):
         body = await request.json()
         note = None
+        if body.pop("resetDefaults", False):  # tema, indirme klasoru ve bolme sayisi korunur
+            body.update(showWindows=False, splitWeeks=True, includeAssignments=True, updateMode="otomatik",
+                        autoNext=True, autoLive=True, marginPct=0)
+            note = "Ayarlar varsayılana döndürüldü."
         if "downloadDir" in body:
             d = str(body.pop("downloadDir") or "").strip()
             if not d or not os.path.isabs(d):
@@ -293,6 +375,7 @@ class AppServer:
         extra = self._extra_settings()
         keep = {k: extra[k] for k in ("showWindows", "downloadDir", "splitWeeks", "includeAssignments",
                                       "updateMode", "updateUrl", "theme")}
+        keep["disabledModules"] = sorted(self.disabled_modules)
         all_settings = {**self.storage.load_settings(), **keep}
         self.storage.save_settings({k: v for k, v in all_settings.items() if k != "maxSlots"})
         return web.json_response({"ok": True, "settings": {**settings, **extra}, "note": note})
@@ -367,11 +450,75 @@ class AppServer:
 
     # ------------------------------------------------------------------ moduller
     def modules_public(self) -> List[Dict[str, Any]]:
+        """Sol menude gosterilecek modul girisleri (sadece acik ve calisan moduller)."""
         from . import modules as mods
-        return [{"id": m.id, "title": m.title, "icon": m.icon} for m in mods.loaded()]
+        return [{"id": m.id, "title": m.title, "icon": m.icon} for m in mods.loaded()
+                if m.loaded and m.id not in self.disabled_modules and m.ui_dir]
+
+    def _module_detail(self, m) -> Dict[str, Any]:
+        enabled = m.id not in self.disabled_modules
+        return {"id": m.id, "title": m.title, "icon": m.icon, "version": m.version, "author": m.author,
+                "description": m.description, "permissions": m.permissions, "homepage": m.homepage,
+                "builtin": m.builtin, "enabled": enabled, "running": bool(m.loaded and enabled),
+                "restartNeeded": m.pending or (enabled and not m.loaded and not m.error), "hasPage": bool(m.ui_dir),
+                "apiCount": len(m.routes), "path": m.path, "error": m.error}
 
     async def modules_list(self, request: web.Request):
-        return web.json_response({"ok": True, "modules": self.modules_public()})
+        from . import modules as mods
+        installed = {m.id for m in mods.loaded()}
+        return web.json_response({"ok": True, "modules": [self._module_detail(m) for m in mods.loaded()],
+                                  "catalog": [c for c in mods.CATALOG if c["id"] not in installed],
+                                  "extensionsDir": mods.extensions_dir(self)})
+
+    async def _save_disabled(self) -> None:
+        self.storage.save_settings({**self.storage.load_settings(), "disabledModules": sorted(self.disabled_modules)})
+
+    async def module_enabled(self, request: web.Request):
+        from . import modules as mods
+        body = await request.json()
+        mid, enabled = str(body.get("id") or ""), bool(body.get("enabled"))
+        m = mods.get(mid)
+        if not m:
+            raise ValueError("Böyle bir modül yok.")
+        (self.disabled_modules.discard if enabled else self.disabled_modules.add)(mid)
+        await self._save_disabled()
+        log.info(f"Modul {'etkinlestirildi' if enabled else 'devre disi birakildi'}: {mid}")
+        return web.json_response({"ok": True, "module": self._module_detail(m)})
+
+    async def module_inspect(self, request: web.Request):
+        """Yuklenen .zip paketini inceler (kod calistirmaz); onay icin bilgisini dondurur."""
+        from . import modules as mods
+        data = await request.read()
+        meta, prefix, warnings = paket.inspect_zip(data, {m.id for m in mods.loaded() if m.builtin})
+        existing = mods.get(meta["id"])
+        token = secrets.token_urlsafe(12)
+        self._pending_modules = {token: {"data": data, "prefix": prefix, "meta": meta}}  # tek bekleyen paket
+        return web.json_response({"ok": True, "token": token, "manifest": meta, "warnings": warnings,
+                                  "replaces": ({"version": existing.version} if existing else None)})
+
+    async def module_install(self, request: web.Request):
+        from . import modules as mods
+        body = await request.json()
+        pend = self._pending_modules.pop(str(body.get("token") or ""), None)
+        if not pend:
+            raise ValueError("Paket bulunamadı ya da süresi doldu, yeniden seçin.")
+        meta = pend["meta"]
+        dest = os.path.join(mods.extensions_dir(self), meta["id"])
+        paket.extract(pend["data"], pend["prefix"], dest)
+        self.removed_modules.discard(meta["id"])
+        mods.mark_installed(self, meta, dest)
+        log.info(f"Modul paketi kuruldu: {meta['id']} {meta['version']} (yeniden baslatinca etkin olur)")
+        return web.json_response({"ok": True, "manifest": meta, "restartNeeded": True})
+
+    async def module_remove(self, request: web.Request):
+        from . import modules as mods
+        body = await request.json()
+        mid = str(body.get("id") or "")
+        mods.remove_external(self, mid, bool(body.get("deleteData")))
+        self.disabled_modules.discard(mid)
+        await self._save_disabled()
+        log.info(f"Modul silindi: {mid}")
+        return web.json_response({"ok": True})
 
     # ------------------------------------------------------------------ materyaller
     def _course(self, class_id: str) -> Dict[str, str]:
