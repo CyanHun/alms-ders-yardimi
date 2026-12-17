@@ -23,3 +23,7 @@ __pycache__/
 *.pyc
 venv/
 .venv/
+
+# Kullanicinin indirdigi ders materyalleri (uygulamanin varsayilan indirme klasoru)
+İndirilenler/
+*.part

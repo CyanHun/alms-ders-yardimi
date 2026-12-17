@@ -6,6 +6,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
@@ -225,6 +226,44 @@ class AlmsClient:
         """ALMS'ye Perculus istatistiklerinden yuzdeyi yeniden hesaplatir."""
         await self.request("POST", "api/virtualclass/calculateprogress", payload={
             "ActivityId": lesson["activityId"], "VirtualClassRemoteId": lesson["virtualClassRemoteId"]})
+
+    async def content_menu(self, course: Dict[str, str]) -> Dict[str, Any]:
+        """Dersin haftalari (termWeeks: termWeekId, week, weekLabel...)."""
+        res = await self.request("POST", "api/activity/contentpagemenu",
+                                 payload={"ClassId": course["classId"], "CourseId": course["courseId"]})
+        return res if isinstance(res, dict) else {}
+
+    async def download_file(self, file_path: str, dest: str, on_progress=None, chunk: int = 256 * 1024) -> int:
+        """Materyal dosyasini indirir: filePath -> imzali depolama linki -> dosya. Yazilan bayti dondurur.
+
+        Once dest + '.part' dosyasina yazilir, bitince adi degistirilir (yarim dosya kalmaz).
+        Imzali link loga yazilmaz.
+        """
+        await self.start()
+        signed = await self.request("GET", file_path.replace(self.school.api_base + "/", ""))
+        if not isinstance(signed, str) or not signed.startswith("http"):
+            raise AlmsError(f"İndirme linki alınamadı: {str(signed)[:120]}")
+        part = dest + ".part"
+        written = 0
+        try:
+            async with self.http.get(signed, timeout=aiohttp.ClientTimeout(total=None, sock_read=120)) as resp:
+                if resp.status != 200:
+                    raise AlmsError(f"Dosya indirilemedi (HTTP {resp.status})")
+                total = int(resp.headers.get("Content-Length") or 0)
+                with open(part, "wb") as f:
+                    async for block in resp.content.iter_chunked(chunk):
+                        f.write(block)
+                        written += len(block)
+                        if on_progress:
+                            on_progress(written, total)
+            os.replace(part, dest)
+        except BaseException:
+            try:
+                os.remove(part)
+            except OSError:
+                pass
+            raise
+        return written
 
     async def live_classes(self) -> List[Dict[str, Any]]:
         """ALMS'nin 'su an canli derslerim' listesi."""

@@ -24,12 +24,15 @@ from almscore import AlmsClient, Engine
 from almscore.client import AlmsError
 from almscore.timeutil import TR_OFFSET
 
+from almscore.materials import build_materials, week_map
+
 from . import resources
+from .downloader import DownloadManager, default_download_dir, open_in_explorer, windows_downloads_dir
 from .secure_storage import SecureStorage
 
 log = logging.getLogger("almscore.app")
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.4.0"
 
 
 def setup_logging(log_dir: str) -> None:
@@ -74,6 +77,13 @@ class AppServer:
         self.runner: Optional[web.AppRunner] = None
         st = storage.load_settings()
         self.show_windows = bool(st.get("showWindows", False))
+        self.download_dir = st.get("downloadDir") or default_download_dir()
+        self.split_weeks = bool(st.get("splitWeeks", True))
+        self.include_assignments = bool(st.get("includeAssignments", False))
+        self.downloads = DownloadManager(engine.client, lambda: {"downloadDir": self.download_dir,
+                                                                 "splitWeeks": self.split_weeks})
+        self._materials: Dict[str, Dict[str, Any]] = {}  # classId -> {"ts", "items"}
+        self.folder_picker = None  # pencere modunda app.py ayarlar: () -> Optional[str]
         if hasattr(engine.player, "headless"):
             engine.player.headless = not self.show_windows
 
@@ -93,6 +103,12 @@ class AppServer:
         r.add_post("/api/refresh", self.refresh)
         r.add_post("/api/settings", self.settings)
         r.add_get("/api/logs", self.logs)
+        r.add_get("/api/materials", self.materials)
+        r.add_post("/api/download", self.download)
+        r.add_get("/api/downloads", self.downloads_state)
+        r.add_post("/api/downloads/clear", self.downloads_clear)
+        r.add_post("/api/open-folder", self.open_folder)
+        r.add_post("/api/pick-folder", self.pick_folder)
         return app
 
     async def start(self, port: int = 0) -> str:
@@ -109,6 +125,7 @@ class AppServer:
         return f"http://127.0.0.1:{self.port}/#t={self.token}"
 
     async def stop(self) -> None:
+        await self.downloads.stop()
         if self.runner:
             await self.runner.cleanup()
 
@@ -148,7 +165,7 @@ class AppServer:
         eng = self.engine
         st = eng.state()
         st["slots"] = await self._slot_details()
-        st["settings"]["showWindows"] = self.show_windows
+        st["settings"].update(self._extra_settings())
         st["app"] = {"version": APP_VERSION, "demo": self.demo, "loggedIn": bool(eng.client.username and
                                                                                     eng.client.password)}
         st["system"] = resources.suggest_for_this_pc(eng.player.max_slots)
@@ -200,9 +217,25 @@ class AppServer:
         await self.engine.scan()
         return web.json_response({"ok": True})
 
+    def _extra_settings(self) -> Dict[str, Any]:
+        return {"showWindows": self.show_windows, "downloadDir": self.download_dir, "splitWeeks": self.split_weeks,
+                "includeAssignments": self.include_assignments,
+                "folderPresets": {"app": default_download_dir(), "windows": windows_downloads_dir()},
+                "canPickFolder": self.folder_picker is not None}
+
     async def settings(self, request: web.Request):
         body = await request.json()
         note = None
+        if "downloadDir" in body:
+            d = str(body.pop("downloadDir") or "").strip()
+            if not d or not os.path.isabs(d):
+                raise ValueError("İndirme klasörü tam bir yol olmalı (örn. C:\\Users\\...\\Downloads).")
+            self.download_dir = os.path.normpath(d)
+        if "splitWeeks" in body:
+            self.split_weeks = bool(body.pop("splitWeeks"))
+        if "includeAssignments" in body:
+            self.include_assignments = bool(body.pop("includeAssignments"))
+            self._materials.clear()
         if "showWindows" in body:
             self.show_windows = bool(body.pop("showWindows"))
             player = self.engine.player
@@ -213,10 +246,76 @@ class AppServer:
                 elif getattr(player, "browser", None):
                     await player.shutdown()  # sonraki derste yeni ayarla acilir
         settings = await self.engine.update_settings(body)
-        all_settings = {**self.storage.load_settings(), "showWindows": self.show_windows}
+        extra = self._extra_settings()
+        keep = {k: extra[k] for k in ("showWindows", "downloadDir", "splitWeeks", "includeAssignments")}
+        all_settings = {**self.storage.load_settings(), **keep}
         self.storage.save_settings({k: v for k, v in all_settings.items() if k != "maxSlots"})
-        return web.json_response({"ok": True, "settings": {**settings, "showWindows": self.show_windows},
-                                  "note": note})
+        return web.json_response({"ok": True, "settings": {**settings, **extra}, "note": note})
+
+    # ------------------------------------------------------------------ materyaller
+    def _course(self, class_id: str) -> Dict[str, str]:
+        c = next((c for c in self.engine.courses if c["classId"] == class_id), None)
+        if not c:
+            raise ValueError("Ders bulunamadı.")
+        return c
+
+    async def _course_materials(self, class_id: str, refresh: bool = False) -> List[Dict[str, Any]]:
+        cached = self._materials.get(class_id)
+        if cached and not refresh and time.time() - cached["ts"] < 600:
+            return cached["items"]
+        course = self._course(class_id)
+        client = self.engine.client
+        menu, acts = await asyncio.gather(client.content_menu(course), client.activities(course))
+        items = build_materials(course, acts, week_map(menu), self.include_assignments)
+        self._materials[class_id] = {"ts": time.time(), "items": items}
+        return items
+
+    async def materials(self, request: web.Request):
+        class_id = request.query.get("classId")
+        if not class_id:
+            return web.json_response({"ok": True, "courses": [{"title": c["title"], "classId": c["classId"]}
+                                                              for c in self.engine.courses]})
+        items = await self._course_materials(class_id, request.query.get("refresh") == "1")
+        st = {j["key"]: j["status"] for j in self.downloads.jobs.values()}
+        from .downloader import target_path
+        for it in items:
+            p = target_path(self.download_dir, it, self.split_weeks)
+            it["downloaded"] = os.path.exists(p) and (not it["size"] or os.path.getsize(p) == it["size"])
+            it["job"] = st.get(it["key"])
+        return web.json_response({"ok": True, "items": [{k: v for k, v in it.items() if k != "filePath"}
+                                                        for it in items]})
+
+    async def download(self, request: web.Request):
+        body = await request.json()
+        keys = set(body.get("keys") or [])
+        items = await self._course_materials(str(body.get("classId") or ""))
+        chosen = [it for it in items if it["key"] in keys]
+        if not chosen:
+            raise ValueError("İndirilecek dosya seçilmedi.")
+        return web.json_response({"ok": True, "added": self.downloads.enqueue(chosen)})
+
+    async def downloads_state(self, request: web.Request):
+        return web.json_response({"ok": True, **self.downloads.public(), "downloadDir": self.download_dir})
+
+    async def downloads_clear(self, request: web.Request):
+        self.downloads.clear_finished()
+        return web.json_response({"ok": True})
+
+    async def open_folder(self, request: web.Request):
+        body = await request.json()
+        base = os.path.normcase(os.path.abspath(self.download_dir))
+        path = os.path.abspath(str(body.get("path") or self.download_dir))
+        # Sadece indirme klasoru ve icindekiler acilabilir
+        if os.path.commonpath([base, os.path.normcase(path)]) != base:
+            raise ValueError("Sadece indirme klasörü açılabilir.")
+        await asyncio.get_running_loop().run_in_executor(None, open_in_explorer, path)
+        return web.json_response({"ok": True})
+
+    async def pick_folder(self, request: web.Request):
+        if not self.folder_picker:
+            raise ValueError("Klasör seçme penceresi sadece uygulama penceresinde kullanılabilir.")
+        path = await asyncio.get_running_loop().run_in_executor(None, self.folder_picker, self.download_dir)
+        return web.json_response({"ok": True, "path": path})
 
     async def logs(self, request: web.Request):
         lines = max(10, min(int(request.query.get("lines", "300")), 3000))

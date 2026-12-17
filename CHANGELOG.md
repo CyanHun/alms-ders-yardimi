@@ -1,5 +1,17 @@
 # Sürüm notları
 
+## Yayınlanmadı (dal: asama4-materyal) — masaüstü 0.4.0
+
+### Aşama 4: materyal indirme
+- Materyaller sayfası: ders seç, dosyaları haftalara göre gör, seçerek indir; uygulama kendi kendine bir şey indirmez.
+- Klasör düzeni: `<ana klasör>/<Ders>/[<Hafta>/]<dosya>`; "Haftalara ayır" açılıp kapatılabilir.
+- Ana klasör: varsayılan uygulamanın klasöründeki `İndirilenler`; "Windows İndirilenler" ya da Windows'un "Klasör seç" penceresiyle herhangi bir yer.
+- Aynı boyutta dosya varsa atlanır; aynı adda farklı dosya `ad (2).uzantı` olur; yarım dosya kalmaz (`.part`); Windows'a uygun dosya adları.
+- Aynı anda 3 indirme, ilerleme çubuğu, hata gösterimi, "Klasörde göster".
+- İsteğe bağlı: ödev (Assignment) dosyaları.
+- ALMS: `contentpagemenu` ile hafta adları; dosya: giriş anahtarıyla imzalı depolama linki alınıp indirilir (17.12.2026 doğrulandı).
+- 65 birim testi.
+
 ## Yayınlanmadı (dal: asama3-arayuz) — masaüstü 0.3.0
 
 ### Aşama 3: masaüstü uygulaması

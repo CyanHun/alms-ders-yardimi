@@ -52,6 +52,22 @@ def _demo_data() -> Tuple[List[Dict[str, str]], Dict[str, List[Dict[str, Any]]],
     add("DC3", "M3", "3. Hafta - Matematik", when=past(56))
     add("DC4", "T1", "1. Hafta - Tarih", ctype=8, crit=0, live=42, status=2, when=past(70), dur=60)
     add("DC4", "T2", "2. Hafta - Tarih", live=76, status=2, when=past(63))
+
+    # Materyaller (Document) ve haftalar
+    def doc(cls, week, name, files):
+        acts[cls].append({"activityId": "D-" + name, "activityType": "Document", "name": name,
+                          "termWeekIds": [f"{cls}-W{week}"],
+                          "file": [{"fileId": f"{cls}-{name}-{fn}", "fileName": fn, "extension": "." + fn.rsplit(".", 1)[-1],
+                                    "size": str(sz), "filePath": f"https://demo.local/api/file/{cls}/{fn}/download"}
+                                   for fn, sz in files]})
+    doc("DC1", 1, "1. Hafta Ders Notu", [("Fizik_1_Hafta.pdf", 2_400_000), ("Kuvvet_Ornekleri.docx", 180_000)])
+    doc("DC1", 2, "2. Hafta Sunum", [("Hareket.pptx", 5_100_000)])
+    doc("DC1", 3, "3. Hafta Ders Notu", [("Enerji.pdf", 1_900_000)])
+    doc("DC2", 1, "Week 1 Materials", [("Unit1_Vocabulary.pdf", 650_000), ("Unit1_Audio.mp3", 3_200_000)])
+    doc("DC2", 2, "Week 2 Worksheet", [("Present_Simple.docx", 95_000)])
+    doc("DC3", 1, "Ders Kitabı Bölüm 1", [("Kumeler.pdf", 3_800_000)])
+    doc("DC3", 2, "Alıştırmalar", [("Fonksiyonlar_Soru.pdf", 720_000), ("Cozumler.pdf", 910_000)])
+    doc("DC4", 1, "Okuma Listesi", [("Kaynakca.docx", 60_000)])
     return courses, acts, enr
 
 
@@ -109,6 +125,35 @@ class DemoClient:
 
     async def live_classes(self):
         return []
+
+    async def content_menu(self, course):
+        cls = course["classId"]
+        return {"termWeeks": [{"termWeekId": f"{cls}-W{n}", "week": n, "termType": "Hafta", "notWeekly": False}
+                              for n in range(1, 15)]}
+
+    async def download_file(self, file_path, dest, on_progress=None):
+        """Demo: gercek dosya yerine kucuk bir yer tutucu yazar (ilerleme cubugu gorunsun diye yavas)."""
+        import asyncio
+        data = ("DEMO dosyası: " + file_path.rsplit("/", 2)[-2] + "\n").encode("utf-8")
+        total = len(data) * 40
+        part = dest + ".part"
+        with open(part, "wb") as f:
+            for i in range(40):
+                f.write(data)
+                if on_progress:
+                    on_progress((i + 1) * len(data), total)
+                await asyncio.sleep(0.03)
+            # gercek boyuta tamamla (seyrek dosya, diskte yer kaplamaz) ki "zaten indirildi" kontrolu calissin
+            size = self._file_sizes().get(file_path)
+            if size and size > total:
+                f.truncate(size)
+                total = size
+        import os
+        os.replace(part, dest)
+        return total
+
+    def _file_sizes(self):
+        return {f["filePath"]: int(f["size"]) for acts in self._acts.values() for a in acts for f in a.get("file") or []}
 
 
 class DemoPlayer(Player):

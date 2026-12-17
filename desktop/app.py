@@ -121,8 +121,14 @@ def main():
             except ImportError:
                 print("pywebview bulunamadı, tarayıcıda açılıyor.")
         if webview:
-            webview.create_window("ALMS Ders İzleme" + (" (DEMO)" if args.demo else ""), url,
-                                  width=1280, height=820, min_size=(900, 600))
+            window = webview.create_window("ALMS Ders İzleme" + (" (DEMO)" if args.demo else ""), url,
+                                           width=1280, height=820, min_size=(900, 600))
+
+            def pick_folder(current):
+                """Windows'un 'Klasor sec' penceresi (pywebview)."""
+                res = window.create_file_dialog(getattr(webview, "FOLDER_DIALOG", 20), directory=current or "")
+                return res[0] if res else None
+            backend.server.folder_picker = pick_folder
             webview.start()
         else:
             webbrowser.open(url)

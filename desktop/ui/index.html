@@ -99,12 +99,37 @@
 
     <!-- MATERYALLER -->
     <section data-page="materyaller" hidden>
-      <header class="page-head"><h1>Materyaller</h1></header>
-      <div class="card empty">
-        <p><b>Yakında (Aşama 4).</b> Derslerin dokümanlarını seçip indirebileceksin:</p>
-        <ul><li>Her ders kendi adındaki klasöre iner, istersen haftalara ayrılır.</li>
-          <li>Ana klasör uygulamanın "İndirilenler" klasörü ya da senin seçtiğin bir yer (örn. Windows İndirilenler).</li>
-          <li>Uygulama kendi kendine hiçbir şey indirmez; sadece seçtiklerin iner.</li></ul>
+      <header class="page-head"><h1>Materyaller</h1>
+        <div class="actions"><button class="btn" id="m-refresh">🔄 Listeyi yenile</button></div></header>
+      <div class="card">
+        <h2>İndirme klasörü</h2>
+        <div class="row"><code class="path" id="m-dir">–</code></div>
+        <div class="row">
+          <button class="btn sm" id="m-open">📂 Klasörü aç</button>
+          <button class="btn sm" id="m-pick">Değiştir…</button>
+          <button class="btn sm" id="m-preset-app">Uygulama klasörü</button>
+          <button class="btn sm" id="m-preset-win">Windows İndirilenler</button>
+        </div>
+        <label class="switch"><input type="checkbox" id="m-split"><span></span>
+          <div><b>Haftalara ayır</b><small>Açıksa: Ders / 3. Hafta / dosya. Kapalıysa: Ders / dosya.</small></div></label>
+        <label class="switch"><input type="checkbox" id="m-assign"><span></span>
+          <div><b>Ödev dosyalarını da göster</b><small>Ödev etkinliklerindeki dosyalar (çoğunlukla kendi yüklediklerin).</small></div></label>
+        <p class="muted small">Uygulama kendi kendine hiçbir şey indirmez; sadece seçtiğin dosyalar iner. Aynı dosya zaten varsa atlanır.</p>
+      </div>
+      <div class="filters"><div class="seg wrap" id="m-courses"></div></div>
+      <div class="card" id="m-list-card">
+        <div class="row m-bar">
+          <label class="inline"><input type="checkbox" id="m-all"> Tümünü seç</label>
+          <label class="inline"><input type="checkbox" id="m-hide-done"> İndirilmişleri gizle</label>
+          <span class="muted" id="m-sel-info"></span>
+          <button class="btn primary" id="m-download" disabled>⬇️ Seçilenleri indir</button>
+        </div>
+        <div id="m-list" class="muted">Bir ders seç.</div>
+      </div>
+      <div class="card">
+        <div class="row"><h2 style="margin:0">İndirmeler</h2><span class="muted small" id="d-counts"></span>
+          <button class="btn sm" id="d-clear" style="margin-left:auto">Bitenleri temizle</button></div>
+        <div id="d-list" class="muted">Henüz indirme yok.</div>
       </div>
     </section>
 

@@ -75,7 +75,8 @@ function render() {
   document.querySelectorAll("[data-page]").forEach((p) => p.hidden = p.dataset.page !== view);
   // Ders listesinde bolme secilirken (acilir menu odakta) yeniden cizme: secim sifirlanmasin
   if (view === "dersler" && document.activeElement && document.activeElement.tagName === "SELECT") return;
-  ({ ozet: renderOzet, bolmeler: renderSlots, dersler: renderLessons, ayarlar: renderSettings, hesap: renderAccount }[view] || (() => {}))();
+  ({ ozet: renderOzet, bolmeler: renderSlots, dersler: renderLessons, ayarlar: renderSettings, hesap: renderAccount,
+     materyaller: renderMaterialsSettings }[view] || (() => {}))();
 }
 
 // ---------------------------------------------------------------- ozet
@@ -181,6 +182,110 @@ async function saveSettings(body) {
   } catch (e) { toast("Hata: " + e.message); await load(); }
 }
 
+// ---------------------------------------------------------------- materyaller
+const M = { courses: null, classId: null, items: [], sel: new Set(), loading: false, doneCount: -1 };
+const mb = (b) => b >= 1e6 ? (b / 1e6).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
+
+function renderMaterialsSettings() {
+  const st = S.settings;
+  $("#m-dir").textContent = st.downloadDir;
+  if (document.activeElement !== $("#m-split")) $("#m-split").checked = !!st.splitWeeks;
+  if (document.activeElement !== $("#m-assign")) $("#m-assign").checked = !!st.includeAssignments;
+  $("#m-pick").disabled = !st.canPickFolder;
+  $("#m-pick").title = st.canPickFolder ? "" : "Sadece uygulama penceresinde";
+  if (!M.courses) loadCourses();
+}
+
+async function loadCourses() {
+  M.courses = [];
+  try {
+    M.courses = (await api("/api/materials")).courses;
+    $("#m-courses").innerHTML = M.courses.map((c) => `<button data-mcourse="${esc(c.classId)}">${esc(c.title)}</button>`).join("")
+      || '<span class="muted">Ders yok.</span>';
+  } catch (e) { M.courses = null; toast("Dersler alınamadı: " + e.message); }
+}
+
+async function loadMaterials(refresh = false) {
+  if (!M.classId) return;
+  M.loading = true;
+  if (!M.items.length) $("#m-list").innerHTML = '<span class="muted">Yükleniyor…</span>';
+  try {
+    M.items = (await api(`/api/materials?classId=${encodeURIComponent(M.classId)}${refresh ? "&refresh=1" : ""}`)).items;
+    const keys = new Set(M.items.map((i) => i.key));
+    for (const k of [...M.sel]) if (!keys.has(k)) M.sel.delete(k);
+    renderMaterialList();
+  } catch (e) { $("#m-list").textContent = "Materyaller alınamadı: " + e.message; }
+  finally { M.loading = false; }
+}
+
+function jobChip(it) {
+  if (it.job === "downloading") return '<span class="chip blue">İniyor…</span>';
+  if (it.job === "queued") return '<span class="chip blue">Sırada</span>';
+  if (it.job === "error") return '<span class="chip bad">Hata</span>';
+  if (it.downloaded) return '<span class="chip ok">İndirildi ✓</span>';
+  return "";
+}
+
+function renderMaterialList() {
+  const hideDone = $("#m-hide-done").checked;
+  const items = M.items.filter((i) => !(hideDone && i.downloaded));
+  if (!items.length) {
+    $("#m-list").innerHTML = `<span class="muted">${M.items.length ? "Hepsi indirilmiş." : "Bu derste indirilebilir dosya yok."}</span>`;
+  } else {
+    const weeks = {};
+    for (const it of items) (weeks[it.weekName] ||= []).push(it);
+    $("#m-list").innerHTML = Object.entries(weeks).map(([w, list]) => {
+      const allSel = list.every((i) => M.sel.has(i.key));
+      return `<div class="wk"><input type="checkbox" data-mweek="${esc(w)}" ${allSel ? "checked" : ""}> ${esc(w)}
+          <span class="muted small">${list.length} dosya · ${mb(list.reduce((a, i) => a + i.size, 0))}</span></div>` +
+        list.map((it) => `<label class="file"><input type="checkbox" data-mkey="${esc(it.key)}" ${M.sel.has(it.key) ? "checked" : ""}>
+          <div class="n"><b title="${esc(it.fileName)}">${esc(it.fileName)}</b><small>${esc(it.activityName)}${it.activityType === "Assignment" ? " · ödev" : ""}</small></div>
+          <span class="sz">${mb(it.size)}</span><span>${jobChip(it)}</span></label>`).join("");
+    }).join("");
+  }
+  const chosen = M.items.filter((i) => M.sel.has(i.key));
+  $("#m-sel-info").textContent = chosen.length ? `${chosen.length} dosya · ${mb(chosen.reduce((a, i) => a + i.size, 0))}` : "";
+  $("#m-download").disabled = !chosen.length;
+  $("#m-all").checked = items.length > 0 && items.every((i) => M.sel.has(i.key));
+}
+
+async function loadDownloads() {
+  if (view !== "materyaller") return;
+  try {
+    const d = await api("/api/downloads");
+    const c = d.counts || {};
+    $("#d-counts").textContent = Object.keys(c).length ?
+      `${c.done || 0} indi · ${c.skipped || 0} zaten vardı · ${(c.queued || 0) + (c.downloading || 0)} sürüyor · ${c.error || 0} hata` : "";
+    $("#d-list").innerHTML = d.jobs.map((j) => {
+      const p = j.total ? Math.min(100, 100 * j.bytes / j.total) : (j.status === "done" ? 100 : 0);
+      const label = { queued: "Sırada", downloading: Math.round(p) + "%", done: "İndi", skipped: "Zaten vardı", error: "Hata" }[j.status];
+      return `<div class="job"><div class="n"><b>${esc(j.fileName)}</b><small title="${esc(j.error || j.path)}">${esc(j.error || j.path)}</small></div>
+        <div><div class="bar"><i class="${j.status === "done" || j.status === "skipped" ? "ok" : ""}" style="width:${j.status === "skipped" ? 100 : p}%"></i></div>
+          <span class="muted small">${label}</span></div>
+        ${j.status === "done" || j.status === "skipped" ? `<button class="btn sm" data-reveal="${esc(j.path)}">Klasörde göster</button>` : "<span></span>"}</div>`;
+    }).join("") || '<span class="muted">Henüz indirme yok.</span>';
+    const finished = (c.done || 0) + (c.skipped || 0) + (c.error || 0);
+    if (finished !== M.doneCount) { M.doneCount = finished; if (M.classId && !M.loading) loadMaterials(); }
+  } catch (e) { /* sessiz */ }
+}
+
+document.addEventListener("change", (ev) => {
+  const t = ev.target;
+  if (t.dataset.mkey) { t.checked ? M.sel.add(t.dataset.mkey) : M.sel.delete(t.dataset.mkey); renderMaterialList(); }
+  else if (t.dataset.mweek !== undefined) {
+    for (const it of M.items.filter((i) => i.weekName === t.dataset.mweek)) t.checked ? M.sel.add(it.key) : M.sel.delete(it.key);
+    renderMaterialList();
+  }
+  else if (t.id === "m-all") {
+    const hideDone = $("#m-hide-done").checked;
+    for (const it of M.items.filter((i) => !(hideDone && i.downloaded))) t.checked ? M.sel.add(it.key) : M.sel.delete(it.key);
+    renderMaterialList();
+  }
+  else if (t.id === "m-hide-done") renderMaterialList();
+  else if (t.id === "m-split") saveSettings({ splitWeeks: t.checked }).then(() => loadMaterials());
+  else if (t.id === "m-assign") saveSettings({ includeAssignments: t.checked }).then(() => loadMaterials(true));
+});
+
 // ---------------------------------------------------------------- kayitlar
 async function loadLogs() {
   if (view !== "kayitlar") return;
@@ -193,7 +298,7 @@ async function loadLogs() {
 }
 
 // ---------------------------------------------------------------- olaylar
-function route() { view = (location.hash.replace("#", "") || "ozet"); if (S) render(); loadLogs(); }
+function route() { view = (location.hash.replace("#", "") || "ozet"); if (S) render(); loadLogs(); loadDownloads(); }
 window.addEventListener("hashchange", route);
 
 $("#login-form").addEventListener("submit", async (ev) => {
@@ -228,6 +333,25 @@ document.addEventListener("click", async (ev) => {
       t.disabled = true; await api("/api/open", "POST", { slot: +sel.value, activityId: t.dataset.open }); toast(`Bölme ${sel.value}'de açıldı.`);
     }
     else if (t.id === "s-slots-suggest") await saveSettings({ slotCount: S.system.suggested });
+    else if (t.dataset.mcourse) {
+      M.classId = t.dataset.mcourse; M.items = []; M.sel.clear();
+      document.querySelectorAll("#m-courses button").forEach((b) => b.classList.toggle("on", b === t));
+      await loadMaterials();
+    }
+    else if (t.id === "m-refresh") { M.courses = null; await loadCourses(); await loadMaterials(true); }
+    else if (t.id === "m-download") {
+      const r = await api("/api/download", "POST", { classId: M.classId, keys: [...M.sel] });
+      toast(r.added ? `${r.added} dosya indirme sırasına eklendi.` : "Seçilenler zaten sırada."); M.sel.clear(); renderMaterialList(); loadDownloads();
+    }
+    else if (t.id === "m-open") await api("/api/open-folder", "POST", {});
+    else if (t.dataset.reveal) await api("/api/open-folder", "POST", { path: t.dataset.reveal });
+    else if (t.id === "m-pick") {
+      const r = await api("/api/pick-folder", "POST", {});
+      if (r.path) { await saveSettings({ downloadDir: r.path }); loadMaterials(); }
+    }
+    else if (t.id === "m-preset-app") { await saveSettings({ downloadDir: S.settings.folderPresets.app }); loadMaterials(); }
+    else if (t.id === "m-preset-win") { await saveSettings({ downloadDir: S.settings.folderPresets.windows }); loadMaterials(); }
+    else if (t.id === "d-clear") { await api("/api/downloads/clear", "POST", {}); loadDownloads(); }
     else if (t.id === "logout-btn") {
       if (await confirmBox("Çıkış yapılsın mı? Açık dersler kapanır ve şifren bu bilgisayardaki Windows kasasından silinir.", "Çıkış yap")) {
         await api("/api/logout", "POST", {}); toast("Çıkış yapıldı.");
@@ -252,4 +376,5 @@ $("#log-level").addEventListener("change", loadLogs);
 route();
 load();
 setInterval(load, 3000);
+setInterval(loadDownloads, 1500);
 setInterval(() => { if ($("#log-auto").checked) loadLogs(); }, 4000);
