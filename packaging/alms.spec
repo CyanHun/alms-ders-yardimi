@@ -8,6 +8,8 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 NAME = "ALMS-Ders-Izleme"
+# ALMS_ONEFILE=1 -> tek dosyalik .exe (her acilista icerigi gecici klasore acar; acilis biraz daha uzun)
+ONEFILE = os.environ.get("ALMS_ONEFILE") == "1"
 
 datas = [(os.path.join(ROOT, "desktop", "ui"), os.path.join("desktop", "ui"))]
 datas += collect_data_files("webview")      # pywebview'in arayuz betikleri
@@ -27,14 +29,10 @@ a = Analysis(
     noarchive=False,
 )
 pyz = PYZ(a.pure)
-exe = EXE(
-    pyz,
-    a.scripts,
-    [],
-    exclude_binaries=True,
-    name=NAME,
-    console=False,
-    icon=os.path.join(ROOT, "packaging", "app.ico"),
-    version=os.path.join(ROOT, "packaging", "version_info.txt"),
-)
-coll = COLLECT(exe, a.binaries, a.datas, name=NAME)
+common = dict(name=NAME, console=False, icon=os.path.join(ROOT, "packaging", "app.ico"),
+              version=os.path.join(ROOT, "packaging", "version_info.txt"))
+if ONEFILE:
+    exe = EXE(pyz, a.scripts, a.binaries, a.datas, [], upx=False, runtime_tmpdir=None, **common)
+else:
+    exe = EXE(pyz, a.scripts, [], exclude_binaries=True, **common)
+    coll = COLLECT(exe, a.binaries, a.datas, name=NAME)

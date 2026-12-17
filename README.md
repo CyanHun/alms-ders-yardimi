@@ -24,7 +24,7 @@ Sürüm notları: [CHANGELOG.md](CHANGELOG.md)
 | `nginx/` | Örnek nginx ayarı (`PANEL_ALAN_ADI`, `SUNUCU_IP` yer tutucularıyla) |
 
 ## Masaüstü uygulaması: hazır paket
-GitHub **Releases** sayfasındaki `ALMS-Ders-Izleme-<sürüm>-windows.zip` dosyasını indir, bir klasöre çıkar, `ALMS-Ders-Izleme.exe`'yi çalıştır. Ayrıntılar paketteki `KULLANIM.txt` içinde. Paketi kendin derlemek için: `python packaging/build.py` (PyInstaller ve Pillow gerekir).
+GitHub **Releases** sayfasından ya tek dosyalık `ALMS-Ders-Izleme-<sürüm>.exe`'yi indirip çift tıkla, ya da `ALMS-Ders-Izleme-<sürüm>-windows.zip`'i bir klasöre çıkarıp içindeki `ALMS-Ders-Izleme.exe`'yi çalıştır (daha hızlı açılır). Ayrıntılar paketteki `KULLANIM.txt` içinde. Paketi kendin derlemek için: `python packaging/build.py` (PyInstaller ve Pillow gerekir).
 
 Sorun olursa: `ALMS-Ders-Izleme.exe --tani` tarayıcı ve şifre kasasını kontrol eder.
 

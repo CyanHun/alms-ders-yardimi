@@ -11,6 +11,7 @@
 - Konsolsuz pakette log hatası düzeltildi.
 - Materyaller: bir ders açılınca haftalar kapalı gelir; kullanıcının açtıkları liste yenilenince açık kalır.
 - Pakete `KULLANIM.txt` (kurulum ve kullanım) eklendi.
+- Tek dosyalık `.exe` de üretilir (`ALMS_ONEFILE=1`): sadece exe indirip çift tıklamak yeterli; açılış ~7 sn.
 - 67 birim testi.
 
 ## Yayınlanmadı (dal: asama4-materyal) — masaüstü 0.4.0

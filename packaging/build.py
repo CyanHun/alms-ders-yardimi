@@ -58,6 +58,15 @@ def main() -> None:
     subprocess.check_call([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
                            "--distpath", dist, "--workpath", work, os.path.join(HERE, "alms.spec")])
 
+    # Tek dosyalik .exe (sadece exe'yi indirip cift tiklamak isteyenler icin)
+    one_dist, one_work = os.path.join(out, "dist1"), os.path.join(out, "work1")
+    subprocess.check_call([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
+                           "--distpath", one_dist, "--workpath", one_work, os.path.join(HERE, "alms.spec")],
+                          env={**os.environ, "ALMS_ONEFILE": "1"})
+    one_exe = os.path.join(out, f"{NAME}-{ver}.exe")
+    shutil.copy(os.path.join(one_dist, f"{NAME}.exe"), one_exe)
+    print(f"Hazir (tek dosya): {one_exe} ({os.path.getsize(one_exe) / 1e6:.1f} MB)")
+
     app_dir = os.path.join(dist, NAME)
     readme = os.path.join(HERE, "KULLANIM.txt")
     if os.path.exists(readme):
