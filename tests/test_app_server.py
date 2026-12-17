@@ -69,3 +69,25 @@ def test_demo_giris_doldurma_ayar_cikis(tmp_path):
         async with http.get(base + "/api/state", headers=h) as r:
             assert (await r.json())["app"]["loggedIn"] is False
     run(_with_server(tmp_path, fn))
+
+
+def test_tum_derslerin_materyalleri_ve_toplu_indirme(tmp_path):
+    async def fn(srv, base, http):
+        h = {"X-App-Token": srv.token}
+        srv.download_dir = str(tmp_path / "indir")
+        async with http.post(base + "/api/login", json={"username": "26900000", "password": "x"}, headers=h) as r:
+            assert r.status == 200
+        async with http.get(base + "/api/materials?classId=ALL", headers=h) as r:
+            items = (await r.json())["items"]
+        assert len({i["courseTitle"] for i in items}) == 4 and len(items) == 11
+        async with http.post(base + "/api/download", json={"classId": "ALL", "all": True}, headers=h) as r:
+            assert (await r.json())["added"] == 11
+        for _ in range(300):
+            await asyncio.sleep(0.05)
+            async with http.get(base + "/api/downloads", headers=h) as r:
+                c = (await r.json())["counts"]
+            if c.get("done", 0) == 11:
+                break
+        assert c == {"done": 11}
+        assert (tmp_path / "indir" / "Matematik - I" / "2. Hafta" / "Cozumler.pdf").exists()
+    run(_with_server(tmp_path, fn))

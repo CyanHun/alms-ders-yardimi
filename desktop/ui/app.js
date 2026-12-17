@@ -30,9 +30,10 @@ function dur(s) {
 }
 let toastTimer;
 function toast(msg, ms = 3500) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, ms); }
-function confirmBox(text, yesLabel = "Kapat") {
+function confirmBox(text, yesLabel = "Kapat", danger = true) {
   return new Promise((res) => {
     const d = $("#confirm"); $("#confirm-text").textContent = text; $("#confirm-yes").textContent = yesLabel;
+    $("#confirm-yes").className = "btn " + (danger ? "danger" : "primary");
     d.onclose = () => res(d.returnValue === "yes"); d.showModal();
   });
 }
@@ -183,7 +184,7 @@ async function saveSettings(body) {
 }
 
 // ---------------------------------------------------------------- materyaller
-const M = { courses: null, classId: null, items: [], sel: new Set(), loading: false, doneCount: -1 };
+const M = { courses: null, classId: null, items: [], sel: new Set(), loading: false, doneCount: -1, collapsed: new Set() };
 const mb = (b) => b >= 1e6 ? (b / 1e6).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
 
 function renderMaterialsSettings() {
@@ -200,8 +201,10 @@ async function loadCourses() {
   M.courses = [];
   try {
     M.courses = (await api("/api/materials")).courses;
-    $("#m-courses").innerHTML = M.courses.map((c) => `<button data-mcourse="${esc(c.classId)}">${esc(c.title)}</button>`).join("")
-      || '<span class="muted">Ders yok.</span>';
+    $("#m-courses").innerHTML = M.courses.length ? `<button data-mcourse="ALL">📚 Tüm dersler</button>` +
+      M.courses.map((c) => `<button data-mcourse="${esc(c.classId)}">${esc(c.title)}</button>`).join("")
+      : '<span class="muted">Ders yok.</span>';
+    markActiveCourse();
   } catch (e) { M.courses = null; toast("Dersler alınamadı: " + e.message); }
 }
 
@@ -226,22 +229,54 @@ function jobChip(it) {
   return "";
 }
 
+function markActiveCourse() {
+  document.querySelectorAll("#m-courses button").forEach((b) => b.classList.toggle("on", b.dataset.mcourse === M.classId));
+  $("#m-list-card").hidden = !M.classId;
+}
+
+const gKey = (course, week) => week == null ? "c|" + course : "w|" + course + "|" + week;
+function groupItems(key) {
+  const [kind, course, week] = key.split("|");
+  return M.items.filter((i) => i.courseTitle === course && (kind === "c" || i.weekName === week));
+}
+function groupHead(cls, key, title, list) {
+  const visible = list.filter((i) => !($("#m-hide-done").checked && i.downloaded));
+  const allSel = visible.length > 0 && visible.every((i) => M.sel.has(i.key));
+  const done = list.filter((i) => i.downloaded).length;
+  const open = !M.collapsed.has(key);
+  return `<div class="grp ${cls}"><button class="tg" data-toggle="${esc(key)}" aria-label="${open ? "Kapat" : "Aç"}">${open ? "▾" : "▸"}</button>
+    <input type="checkbox" data-mgroup="${esc(key)}" ${allSel ? "checked" : ""}> <span>${esc(title)}</span>
+    <span class="cnt">${list.length} dosya · ${mb(list.reduce((a, i) => a + i.size, 0))}</span>
+    ${done ? `<span class="chip ok done">${done === list.length ? "Hepsi indirildi ✓" : done + " indirildi"}</span>` : ""}</div>`;
+}
+function fileRow(it, indent) {
+  return `<label class="file ${indent}"><input type="checkbox" data-mkey="${esc(it.key)}" ${M.sel.has(it.key) ? "checked" : ""}>
+    <div class="n"><b title="${esc(it.fileName)}">${esc(it.fileName)}</b><small>${esc(it.activityName)}${it.activityType === "Assignment" ? " · ödev" : ""}</small></div>
+    <span class="sz">${mb(it.size)}</span><span>${jobChip(it)}</span></label>`;
+}
+
 function renderMaterialList() {
+  if (!M.classId) return;
   const hideDone = $("#m-hide-done").checked;
   const items = M.items.filter((i) => !(hideDone && i.downloaded));
+  const all = M.classId === "ALL";
   if (!items.length) {
-    $("#m-list").innerHTML = `<span class="muted">${M.items.length ? "Hepsi indirilmiş." : "Bu derste indirilebilir dosya yok."}</span>`;
+    $("#m-list").innerHTML = `<span class="muted">${M.items.length ? "Hepsi indirilmiş." : "İndirilebilir dosya yok."}</span>`;
   } else {
-    const weeks = {};
-    for (const it of items) (weeks[it.weekName] ||= []).push(it);
-    $("#m-list").innerHTML = Object.entries(weeks).map(([w, list]) => {
-      const allSel = list.every((i) => M.sel.has(i.key));
-      return `<div class="wk"><input type="checkbox" data-mweek="${esc(w)}" ${allSel ? "checked" : ""}> ${esc(w)}
-          <span class="muted small">${list.length} dosya · ${mb(list.reduce((a, i) => a + i.size, 0))}</span></div>` +
-        list.map((it) => `<label class="file"><input type="checkbox" data-mkey="${esc(it.key)}" ${M.sel.has(it.key) ? "checked" : ""}>
-          <div class="n"><b title="${esc(it.fileName)}">${esc(it.fileName)}</b><small>${esc(it.activityName)}${it.activityType === "Assignment" ? " · ödev" : ""}</small></div>
-          <span class="sz">${mb(it.size)}</span><span>${jobChip(it)}</span></label>`).join("");
-    }).join("");
+    const byCourse = {};
+    for (const it of items) ((byCourse[it.courseTitle] ||= {})[it.weekName] ||= []).push(it);
+    let html = "";
+    for (const [course, weeks] of Object.entries(byCourse)) {
+      const ck = gKey(course);
+      if (all) html += groupHead("course", ck, course, groupItems(ck));
+      if (all && M.collapsed.has(ck)) continue;
+      for (const [week, list] of Object.entries(weeks)) {
+        const wk = gKey(course, week);
+        html += groupHead("week", wk, week, groupItems(wk));
+        if (!M.collapsed.has(wk)) html += list.map((it) => fileRow(it, "indent")).join("");
+      }
+    }
+    $("#m-list").innerHTML = html;
   }
   const chosen = M.items.filter((i) => M.sel.has(i.key));
   $("#m-sel-info").textContent = chosen.length ? `${chosen.length} dosya · ${mb(chosen.reduce((a, i) => a + i.size, 0))}` : "";
@@ -272,8 +307,9 @@ async function loadDownloads() {
 document.addEventListener("change", (ev) => {
   const t = ev.target;
   if (t.dataset.mkey) { t.checked ? M.sel.add(t.dataset.mkey) : M.sel.delete(t.dataset.mkey); renderMaterialList(); }
-  else if (t.dataset.mweek !== undefined) {
-    for (const it of M.items.filter((i) => i.weekName === t.dataset.mweek)) t.checked ? M.sel.add(it.key) : M.sel.delete(it.key);
+  else if (t.dataset.mgroup) {
+    const hideDone = $("#m-hide-done").checked;
+    for (const it of groupItems(t.dataset.mgroup).filter((i) => !(hideDone && i.downloaded))) t.checked ? M.sel.add(it.key) : M.sel.delete(it.key);
     renderMaterialList();
   }
   else if (t.id === "m-all") {
@@ -334,9 +370,35 @@ document.addEventListener("click", async (ev) => {
     }
     else if (t.id === "s-slots-suggest") await saveSettings({ slotCount: S.system.suggested });
     else if (t.dataset.mcourse) {
-      M.classId = t.dataset.mcourse; M.items = []; M.sel.clear();
-      document.querySelectorAll("#m-courses button").forEach((b) => b.classList.toggle("on", b === t));
-      await loadMaterials();
+      const same = M.classId === t.dataset.mcourse;
+      M.classId = same ? null : t.dataset.mcourse;  // secili derse tekrar basinca secim kalkar, liste kapanir
+      M.items = []; M.sel.clear(); M.collapsed.clear();
+      markActiveCourse();
+      if (M.classId) {
+        await loadMaterials();
+        // Tum derslerde baslangicta dersler kapali (cok uzun olmasin)
+        if (M.classId === "ALL") { for (const i of M.items) M.collapsed.add(gKey(i.courseTitle)); renderMaterialList(); }
+      }
+    }
+    else if (t.dataset.toggle) {
+      M.collapsed.has(t.dataset.toggle) ? M.collapsed.delete(t.dataset.toggle) : M.collapsed.add(t.dataset.toggle);
+      renderMaterialList(); return;
+    }
+    else if (t.id === "m-expand") { M.collapsed.clear(); renderMaterialList(); return; }
+    else if (t.id === "m-collapse") {
+      for (const i of M.items) { if (M.classId === "ALL") M.collapsed.add(gKey(i.courseTitle)); M.collapsed.add(gKey(i.courseTitle, i.weekName)); }
+      renderMaterialList(); return;
+    }
+    else if (t.id === "m-everything") {
+      t.disabled = true; toast("Bütün derslerin materyalleri listeleniyor…");
+      const items = (await api("/api/materials?classId=ALL")).items, todo = items.filter((i) => !i.downloaded);
+      t.disabled = false;
+      if (!todo.length) { toast("Bütün materyaller zaten indirilmiş."); return; }
+      const courses = new Set(todo.map((i) => i.courseTitle)).size;
+      if (await confirmBox(`${courses} dersten ${todo.length} dosya (${mb(todo.reduce((a, i) => a + i.size, 0))}) indirilsin mi? Zaten inmiş ${items.length - todo.length} dosya atlanacak. Klasör: ${S.settings.downloadDir}`, "İndir", false)) {
+        const r = await api("/api/download", "POST", { classId: "ALL", all: true });
+        toast(`${r.added} dosya indirme sırasına eklendi.`); loadDownloads();
+      }
     }
     else if (t.id === "m-refresh") { M.courses = null; await loadCourses(); await loadMaterials(true); }
     else if (t.id === "m-download") {

@@ -100,7 +100,10 @@
     <!-- MATERYALLER -->
     <section data-page="materyaller" hidden>
       <header class="page-head"><h1>Materyaller</h1>
-        <div class="actions"><button class="btn" id="m-refresh">🔄 Listeyi yenile</button></div></header>
+        <div class="actions">
+          <button class="btn" id="m-refresh">🔄 Listeyi yenile</button>
+          <button class="btn primary" id="m-everything">⬇️ Tüm derslerin tüm materyallerini indir</button>
+        </div></header>
       <div class="card">
         <h2>İndirme klasörü</h2>
         <div class="row"><code class="path" id="m-dir">–</code></div>
@@ -117,10 +120,12 @@
         <p class="muted small">Uygulama kendi kendine hiçbir şey indirmez; sadece seçtiğin dosyalar iner. Aynı dosya zaten varsa atlanır.</p>
       </div>
       <div class="filters"><div class="seg wrap" id="m-courses"></div></div>
-      <div class="card" id="m-list-card">
+      <div class="card" id="m-list-card" hidden>
         <div class="row m-bar">
           <label class="inline"><input type="checkbox" id="m-all"> Tümünü seç</label>
           <label class="inline"><input type="checkbox" id="m-hide-done"> İndirilmişleri gizle</label>
+          <button class="btn sm" id="m-expand">Hepsini aç</button>
+          <button class="btn sm" id="m-collapse">Hepsini kapat</button>
           <span class="muted" id="m-sel-info"></span>
           <button class="btn primary" id="m-download" disabled>⬇️ Seçilenleri indir</button>
         </div>

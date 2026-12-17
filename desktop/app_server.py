@@ -270,12 +270,26 @@ class AppServer:
         self._materials[class_id] = {"ts": time.time(), "items": items}
         return items
 
+    async def _items_for(self, class_id: str, refresh: bool = False) -> List[Dict[str, Any]]:
+        """Bir dersin ya da 'ALL' ise tum derslerin materyalleri (ders sirasinda)."""
+        if class_id != "ALL":
+            return await self._course_materials(class_id, refresh)
+        lists = await asyncio.gather(*(self._course_materials(c["classId"], refresh) for c in self.engine.courses),
+                                     return_exceptions=True)
+        out: List[Dict[str, Any]] = []
+        for c, res in zip(self.engine.courses, lists):
+            if isinstance(res, Exception):
+                log.warning(f"Materyaller alinamadi: {c['title']}: {res}")
+                continue
+            out.extend(res)
+        return out
+
     async def materials(self, request: web.Request):
         class_id = request.query.get("classId")
         if not class_id:
             return web.json_response({"ok": True, "courses": [{"title": c["title"], "classId": c["classId"]}
                                                               for c in self.engine.courses]})
-        items = await self._course_materials(class_id, request.query.get("refresh") == "1")
+        items = await self._items_for(class_id, request.query.get("refresh") == "1")
         st = {j["key"]: j["status"] for j in self.downloads.jobs.values()}
         from .downloader import target_path
         for it in items:
@@ -288,8 +302,9 @@ class AppServer:
     async def download(self, request: web.Request):
         body = await request.json()
         keys = set(body.get("keys") or [])
-        items = await self._course_materials(str(body.get("classId") or ""))
-        chosen = [it for it in items if it["key"] in keys]
+        items = await self._items_for(str(body.get("classId") or ""))
+        # "all": true -> secilen kapsamin (ders ya da ALL) tum dosyalari
+        chosen = items if body.get("all") else [it for it in items if it["key"] in keys]
         if not chosen:
             raise ValueError("İndirilecek dosya seçilmedi.")
         return web.json_response({"ok": True, "added": self.downloads.enqueue(chosen)})

@@ -9,6 +9,9 @@
 - Aynı boyutta dosya varsa atlanır; aynı adda farklı dosya `ad (2).uzantı` olur; yarım dosya kalmaz (`.part`); Windows'a uygun dosya adları.
 - Aynı anda 3 indirme, ilerleme çubuğu, hata gösterimi, "Klasörde göster".
 - İsteğe bağlı: ödev (Assignment) dosyaları.
+- "Tüm dersler" sekmesi: dersler ve haftalar katlanabilir başlıklar (▸/▾), "Hepsini aç/kapat".
+- "Tüm derslerin tüm materyallerini indir": önce dosya sayısı/boyutu ile onay, zaten inmiş olanlar atlanır.
+- Seçili ders sekmesine tekrar basınca seçim kalkar ve liste kapanır.
 - ALMS: `contentpagemenu` ile hafta adları; dosya: giriş anahtarıyla imzalı depolama linki alınıp indirilir (17.12.2026 doğrulandı).
 - 65 birim testi.
 

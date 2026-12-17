@@ -131,8 +131,15 @@ code.path { background: #0c121d; border: 1px solid var(--line); border-radius: 8
   overflow-wrap: anywhere; flex: 1; }
 .seg.wrap { flex-wrap: wrap; }
 .m-bar { border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 8px; }
-.m-bar .btn { margin-left: auto; }
-.wk { margin: 12px 0 4px; display: flex; align-items: center; gap: 8px; color: #a9c6ff; font-weight: 600; font-size: 13px; }
+.m-bar #m-download { margin-left: auto; }
+.wk { margin: 10px 0 4px; display: flex; align-items: center; gap: 8px; color: #a9c6ff; font-weight: 600; font-size: 13px; }
+.grp { display: flex; align-items: center; gap: 8px; padding: 8px 6px; border-radius: 8px; font-weight: 600; }
+.grp.course { font-size: 14px; color: #e8ecf4; background: #121a2b; margin-top: 8px; }
+.grp.week { font-size: 13px; color: #a9c6ff; margin-left: 18px; }
+.grp .tg { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; width: 22px; padding: 0; font-size: 12px; }
+.grp .cnt { color: var(--muted); font-weight: 400; font-size: 12px; }
+.grp .done { margin-left: auto; font-weight: 400; }
+.indent { margin-left: 36px; }
 .file { display: grid; grid-template-columns: 22px minmax(0, 1fr) 90px 120px; gap: 10px; align-items: center; padding: 7px 6px; border-radius: 8px; }
 .file:hover { background: #18213a; }
 .file .n { min-width: 0; } .file .n b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
