@@ -9,8 +9,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install -r desktop/requirements.txt pillow pytest pyinstaller
@@ -18,14 +18,27 @@ jobs:
         run: |
           $file = 'desktop/app_server.py'
           $src = Get-Content $file -Raw
-          if (!$src.Contains('APP_VERSION = "0.8.1"')) { throw 'Update release series' }
-          $src.Replace('APP_VERSION = "0.8.1"', 'APP_VERSION = "0.8.${{ github.run_number }}"') | Set-Content $file -Encoding utf8NoBOM
+          if (!$src.Contains('APP_VERSION = "0.8.2"')) { throw 'Update release series' }
+          $src.Replace('APP_VERSION = "0.8.2"', 'APP_VERSION = "0.8.${{ github.run_number }}"') | Set-Content $file -Encoding utf8NoBOM
       - run: python -m pytest tests -q
       - run: python packaging/build.py --cikti C:\cyan
-      - uses: actions/upload-artifact@v4
+      - name: Package modules and notes
+        run: |
+          Get-ChildItem moduller -Directory | ForEach-Object {
+            if (Test-Path "$_/module.json") {
+              $m = Get-Content "$_/module.json" -Raw | ConvertFrom-Json
+              python packaging/modul_paketle.py $_.FullName "C:/cyan/modul-$($m.id)-$($m.version).zip"
+              if ($LASTEXITCODE) { throw "Module build failed" }
+            }
+          }
+          git log -1 --format=%B | Set-Content C:/cyan/notes.md -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v6
         with:
           name: setup
-          path: C:/cyan/*-Kurulum-*.exe
+          path: |
+            C:/cyan/*-Kurulum-*.exe
+            C:/cyan/modul-*.zip
+            C:/cyan/notes.md
           if-no-files-found: error
           retention-days: 2
   release:
@@ -34,7 +47,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: setup
       - env:
@@ -42,5 +55,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: 0.8.${{ github.run_number }}
         run: |
-          gh release create "masaustu-v$VERSION" "ALMS-Ders-Izleme-Kurulum-$VERSION.exe" --target "$GITHUB_SHA" --title "Cyan Ders Yardımcısı $VERSION" --notes "main • $GITHUB_SHA"
+          gh release create "masaustu-v$VERSION" "ALMS-Ders-Izleme-Kurulum-$VERSION.exe" --target "$GITHUB_SHA" --title "Cyan Ders Yardımcısı $VERSION" --notes-file notes.md modul-*.zip
 

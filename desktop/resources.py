@@ -33,6 +33,9 @@ def measure() -> Dict[str, Any]:
     import psutil
     vm = psutil.virtual_memory()
     return {
+        "cpu": round(psutil.cpu_percent()),
+        "ram": round(vm.percent),
+        "appMb": round(psutil.Process().memory_info().rss / 1048576),
         "totalMb": round(vm.total / 1024 / 1024),
         "availableMb": round(vm.available / 1024 / 1024),
         "cores": psutil.cpu_count(logical=False) or psutil.cpu_count() or 1,

@@ -139,6 +139,7 @@ def diagnose() -> bool:
 
 def main():
     ap = argparse.ArgumentParser(description="Cyan Ders Yardımcısı")
+    ap.add_argument("--health-check", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--demo", action="store_true", help="sahte verilerle çalış")
     ap.add_argument("--tarayici", action="store_true", help="pencere yerine varsayılan tarayıcıda aç")
     ap.add_argument("--port", type=int, default=0, help="yerel sunucu portu (0 = rastgele)")
@@ -147,6 +148,13 @@ def main():
     ap.add_argument("--sessiz", action="store_true", help=argparse.SUPPRESS)  # tanilamada mesaj kutusu gosterme
     ap.add_argument("--kaldir", action="store_true", help="uygulamayı bu bilgisayardan kaldır")
     args = ap.parse_args()
+    if args.health_check:
+        import webview
+        from . import updater, modules
+        from .playwright_player import PlaywrightPlayer
+        if not os.path.isfile(os.path.join(os.path.dirname(__file__), "ui", "index.html")):
+            raise SystemExit(2)
+        return
     if args.kaldir:
         from . import installer
         from .downloader import app_folder
@@ -169,7 +177,7 @@ def main():
         return
 
     # Onceden indirilip dogrulanmis bir guncelleme varsa once onu kur (kurulum uygulamayi yeniden acar)
-    if not args.demo and getattr(sys, "frozen", False):
+    if not args.demo and getattr(sys, "frozen", False) and not os.getenv("CYAN_SAFE_MODE"):
         try:
             from .app_server import APP_VERSION
             from .updater import Updater

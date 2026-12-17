@@ -195,6 +195,8 @@ def load_all(app, server) -> List[Module]:
             log.info(f"Dahili modul: {meta['id']} ({len(_LOADED[-1].routes)} API ucu)")
         except Exception as e:
             log.error(f"Modul yuklenemedi: {short}: {e}")
+    from .trust import trusted
+    sys.dont_write_bytecode = True
     ext = extensions_dir(server)
     builtin_ids = {m.id for m in _LOADED}
     for name in sorted(os.listdir(ext)):
@@ -210,6 +212,13 @@ def load_all(app, server) -> List[Module]:
             log.error(f"Harici modul okunamadi: {name}: {e}")
             continue
         try:
+            if not trusted(folder) or os.environ.get("CYAN_SAFE_MODE") == "1":
+                disabled.add(name)
+                mod = _register(app, server, meta, None, False, folder, False)
+                mod.ui_dir = None
+                mod.error = "Güvenli mod veya onaysız paket. Modülü mağazadan ya da ZIP ile yeniden kurun."
+                _LOADED.append(mod)
+                continue
             pkg = _load_external(folder, meta["id"]) if meta["id"] not in disabled else None
             _LOADED.append(_register(app, server, meta, pkg, False, folder, meta["id"] not in disabled))
             log.info(f"Harici modul: {meta['id']} {meta['version']} ({len(_LOADED[-1].routes)} API ucu)")

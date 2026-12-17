@@ -28,15 +28,15 @@ from almscore.timeutil import TR_OFFSET
 
 from almscore.materials import build_materials, week_map
 
-from . import resources
-from .modules import paket
+from . import resources, store
+from .modules import paket, trust
 from .downloader import DownloadManager, default_download_dir, open_in_explorer, windows_downloads_dir
 from .secure_storage import SecureStorage
-from .updater import CHECK_EVERY_S, Updater
+from .updater import CHECK_EVERY_S, Updater, newer, TAG_RE
 
 log = logging.getLogger("almscore.app")
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
-APP_VERSION = "0.8.1"
+APP_VERSION = "0.8.2"
 # Guncellemeden once acik bolmeler, ALMS'nin sayim blogunu tamamladiginda (kaybolacak sure bu kadar sn'den az) kapatilir
 DRAIN_MAX_UNSAVED_S = 30
 
@@ -134,6 +134,9 @@ class AppServer:
         r.add_get("/api/update", self.update_state)
         r.add_post("/api/update/check", self.update_check)
         r.add_post("/api/update/install", self.update_install)
+        r.add_get("/api/releases", self.release_list)
+        r.add_post("/api/store/inspect", self.store_inspect)
+        r.add_post("/api/modules/revoke", self.revoke)
         r.add_get("/api/modules", self.modules_list)
         r.add_get("/api/modules/{mid}/settings", self.module_settings_get)
         r.add_post("/api/modules/{mid}/settings", self.module_settings_set)
@@ -152,7 +155,7 @@ class AppServer:
         await site.start()
         self.port = site._server.sockets[0].getsockname()[1]
         log.info(f"Uygulama sunucusu: 127.0.0.1:{self.port}{' (DEMO)' if self.demo else ''}")
-        if not self.demo:
+        if not self.demo and not os.getenv("CYAN_SAFE_MODE"):
             self.updater.cleanup_old()
             self._bg.append(asyncio.create_task(self._update_loop()))
         return self.url
@@ -210,6 +213,7 @@ class AppServer:
         st["app"] = {"version": APP_VERSION, "demo": self.demo, "loggedIn": bool(eng.client.username and
                                                                                     eng.client.password)}
         st["system"] = resources.suggest_for_this_pc(eng.player.max_slots)
+        st["safeMode"] = os.environ.get("CYAN_SAFE_MODE") == "1"
         st["update"] = {**self.updater.public(), "draining": self.draining}
         st["modules"] = self.modules_public()
         st["accounts"] = self.storage.list_accounts()
@@ -545,16 +549,56 @@ class AppServer:
         m = mods.get(mid)
         if not m:
             raise ValueError("Böyle bir modül yok.")
+        if enabled and not m.builtin and not trust.trusted(m.path):
+            raise ValueError("Bu paketi çalıştırmak için mağazadan veya ZIP ile yeniden onaylayın.")
         (self.disabled_modules.discard if enabled else self.disabled_modules.add)(mid)
         await self._save_disabled()
         log.info(f"Modul {'etkinlestirildi' if enabled else 'devre disi birakildi'}: {mid}")
         return web.json_response({"ok": True, "module": self._module_detail(m)})
 
+    async def release_list(self, request):
+        from . import modules as mods
+        rows = await store.releases()
+        self.store_items = store.catalog(rows)
+        items = []
+        for mid, item in self.store_items.items():
+            current = mods.get(mid)
+            status = "Kur"
+            if current:
+                status = "Güncelle" if newer(item["version"], current.version) else "Kurulu"
+                if item["version"] == current.version and not trust.trusted(current.path):
+                    status = "Yeniden kur"
+            items.append({**item, "status": status, "description": "CyanHun · SHA-256 · " + str(round(item["size"]/1024)) + " KB"})
+        history = [dict(version=TAG_RE.fullmatch(r["tag_name"]).group(1), date=r["published_at"][:10],
+                        notes=(r.get("body") or "")[:2500]) for r in rows if TAG_RE.fullmatch(r["tag_name"])]
+        return web.json_response(dict(ok=True, history=history, items=items))
+
+    async def store_inspect(self, request):
+        item = getattr(self, "store_items", {}).get((await request.json()).get("id"))
+        if not item:
+            raise ValueError("Mağazayı yenileyin.")
+        return self.inspect_data(await store.download(item), item)
+
+    async def revoke(self, request):
+        from . import modules as mods
+        m = mods.get((await request.json()).get("id"))
+        if not m or m.builtin:
+            raise ValueError("Harici modül bulunamadı.")
+        trust.grant(m.path, False)
+        self.disabled_modules.add(m.id)
+        await self._save_disabled()
+        return web.json_response({"ok": True})
+
     async def module_inspect(self, request: web.Request):
         """Yuklenen .zip paketini inceler (kod calistirmaz); onay icin bilgisini dondurur."""
         from . import modules as mods
-        data = await request.read()
+        return self.inspect_data(await request.read())
+
+    def inspect_data(self, data, item=None):
+        from . import modules as mods
         meta, prefix, warnings = paket.inspect_zip(data, {m.id for m in mods.loaded() if m.builtin})
+        if item and (item["id"], item["version"]) != (meta["id"], meta["version"]):
+            raise ValueError("Mağaza kaydı ile paket uyuşmuyor.")
         existing = mods.get(meta["id"])
         token = secrets.token_urlsafe(12)
         self._pending_modules = {token: {"data": data, "prefix": prefix, "meta": meta}}  # tek bekleyen paket
@@ -568,8 +612,13 @@ class AppServer:
         if not pend:
             raise ValueError("Paket bulunamadı ya da süresi doldu, yeniden seçin.")
         meta = pend["meta"]
+        if body.get("allowCode") is not True or body.get("permissions") != meta["permissions"]:
+            raise ValueError("Kod çalıştırma izni ve tüm beyan edilen izinler onaylanmalı.")
         dest = os.path.join(mods.extensions_dir(self), meta["id"])
         paket.extract(pend["data"], pend["prefix"], dest)
+        trust.grant(dest)
+        self.disabled_modules.discard(meta["id"])
+        await self._save_disabled()
         self.removed_modules.discard(meta["id"])
         mods.mark_installed(self, meta, dest)
         log.info(f"Modul paketi kuruldu: {meta['id']} {meta['version']} (yeniden baslatinca etkin olur)")
@@ -582,6 +631,7 @@ class AppServer:
         m = mods.get(mid)
         secret_keys = [f["key"] for f in (m.settings if m else []) if f["type"] == "secret"]
         mods.remove_external(self, mid, bool(body.get("deleteData")))
+        trust.grant(m.path, False)
         for k in secret_keys:  # modul silinince Windows kasasindaki gizli bilgileri de silinir
             self.storage.set_module_secret(mid, k, "")
         self.disabled_modules.discard(mid)

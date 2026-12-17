@@ -213,7 +213,7 @@ def test_modul_paketi_kur_kapat_sil(tmp_path):
         assert js["ok"] and js["manifest"]["id"] == "pulse-test" and js["manifest"]["version"] == "1.2.0"
         assert js["replaces"] is None
         assert not (tmp_path / "extensions").exists() or not list((tmp_path / "extensions").iterdir())  # incelemek kurmaz
-        async with http.post(base + "/api/modules/install", json={"token": js["token"]}, headers=h) as r:
+        async with http.post(base + "/api/modules/install", json={"token": js["token"], "allowCode": True, "permissions": ["Internet"]}, headers=h) as r:
             assert (await r.json())["restartNeeded"]
         assert (tmp_path / "extensions" / "pulse-test" / "__init__.py").exists()
         # ayni belirtecle ikinci kurulum olmaz
@@ -257,6 +257,9 @@ def test_harici_modul_yuklenir_kapatilir(tmp_path):
         "        return web.json_response({'ok': True, 'selam': 'dunya'})\n"
         "    ctx.add_route('GET', '/selam', h)\n", encoding="utf-8")
     (ext / "ui" / "index.html").write_text("<p>sayfa</p>", encoding="utf-8")
+
+    from desktop.modules.trust import grant
+    grant(ext)
 
     async def fn(srv, base, http):
         h = {"X-App-Token": srv.token}
@@ -323,6 +326,9 @@ def test_modul_ayarlari_sema_dogrulama_ve_kasa(tmp_path):
         "    async def oku(request):\n"
         "        return web.json_response({'ayar': ctx.settings(), 'sifre_var': bool(ctx.secret('sifre')), 'sifre': ctx.secret('sifre'), 'degisti': len(ctx.changed)})\n"
         "    ctx.add_route('GET', '/oku', oku)\n", encoding="utf-8")
+
+    from desktop.modules.trust import grant
+    grant(ext)
 
     async def fn(srv, base, http):
         h = {"X-App-Token": srv.token}

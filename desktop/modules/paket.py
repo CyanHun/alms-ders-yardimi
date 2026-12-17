@@ -178,8 +178,8 @@ def inspect_zip(data: bytes, reserved_ids: Set[str]) -> Tuple[Dict[str, Any], st
         raise PackageError("Sürüm numarası 1.0.0 gibi olmalı.")
     warnings = []
     native = [n for n in names if n.lower().endswith(NATIVE_EXT)]
-    if native:
-        warnings.append(f"Paket çalıştırılabilir dosya içeriyor: {', '.join(native[:3])}")
+    if native or any(n.lower().endswith((".com", ".pyc", ".pyo")) for n in names):
+        raise PackageError("Derlenmiş kod ve harici çalıştırılabilir dosyalar kabul edilmiyor.")
     return meta, prefix, warnings
 
 
@@ -201,9 +201,18 @@ def extract(data: bytes, prefix: str, dest: str) -> None:
                 os.makedirs(os.path.dirname(out), exist_ok=True)
                 with z.open(i) as src, open(out, "wb") as dst:
                     shutil.copyfileobj(src, dst)
+        from .trust import fingerprint
+        fingerprint(tmp)
+        old = tmp + "-old"
         if os.path.exists(dest):
-            shutil.rmtree(dest)
-        os.replace(tmp, dest)
+            os.rename(dest, old)
+        try:
+            os.replace(tmp, dest)
+        except Exception:
+            if os.path.exists(old):
+                os.rename(old, dest)
+            raise
+        shutil.rmtree(old, ignore_errors=True)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise

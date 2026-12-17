@@ -56,6 +56,7 @@ function confirmBox(text, yesLabel = "Kapat", danger = true) {
   return new Promise((res) => {
     const d = $("#confirm"); $("#confirm-text").textContent = text; $("#confirm-yes").textContent = yesLabel;
     $("#confirm-yes").className = "btn " + (danger ? "danger" : "primary");
+    d.returnValue = "";
     d.onclose = () => res(d.returnValue === "yes"); d.showModal();
   });
 }
@@ -97,6 +98,7 @@ function render() {
   const dot = $("#run-dot"), txt = $("#run-text");
   dot.className = "dot " + (err ? "bad" : open ? "ok" : "warn");
   txt.textContent = err ? "ALMS hatası" : open ? `${open} ders izleniyor` : (S.settings.autoNext ? "Bekliyor" : "Otomatik kapalı");
+  $("#safe-mode").hidden = !S.safeMode;
   renderModulesNav();
   renderUpdateBanner();
   document.querySelectorAll(".nav").forEach((a) => a.classList.toggle("on", a.dataset.view === view));
@@ -226,6 +228,7 @@ function renderSettings() {
   if (document.activeElement !== sl) { sl.max = st.maxSlots; sl.value = st.slotCount; }
   $("#s-slots-val").textContent = sl.value;
   $("#s-slots-suggest").textContent = `Önerileni kullan (${sys.suggested})`;
+  $("#performance").textContent = `İşlemci %${sys.cpu} · RAM %${sys.ram} · Cyan ${sys.appMb} MB`;
   $("#s-sys").textContent = `Bu bilgisayar: ${sys.cores} çekirdek, ${(sys.totalMb / 1024).toFixed(1)} GB RAM (şu an ${(sys.availableMb / 1024).toFixed(1)} GB boş). Öneri: ${sys.suggested} ders. ${sys.reason}`;
   for (const [id, key] of [["#s-autonext", "autoNext"], ["#s-autolive", "autoLive"], ["#s-show", "showWindows"]]) $(id).checked = !!st[key];
   if (document.activeElement !== $("#s-margin")) $("#s-margin").value = st.marginPct;
@@ -531,7 +534,7 @@ const MD = { list: [], catalog: [], sel: null, tab: "kurulu", dir: "" };
 async function loadModules() {
   try {
     const r = await api("/api/modules");
-    MD.list = r.modules; MD.catalog = r.catalog; MD.dir = r.extensionsDir;
+    MD.list = r.modules;  MD.dir = r.extensionsDir;
     if (!MD.sel || !MD.list.some((m) => m.id === MD.sel)) MD.sel = MD.list.length ? MD.list[0].id : null;
     if (view === "moduller") renderModules();
   } catch (e) { toast("Modüller alınamadı: " + e.message); }
@@ -552,19 +555,23 @@ function renderModules() {
       <span class="chip">v${esc(m.version)}</span></button>`).join("") ||
       (MD.list.length ? '<span class="muted">Aramaya uyan modül yok.</span>' : '<span class="muted">Henüz modül kurulu değil. Sağ üstteki “Modül ekle” ile bir .zip paketi ekleyebilirsin.</span>');
   } else {
-    rows = (MD.catalog.filter((c) => !q || (c.title + c.description).toLocaleLowerCase("tr").includes(q)).map((c) => `<div class="cat-card">
-      <div class="mtile"><svg class="ic"><use href="#i-modul"/></svg></div><div><b>${esc(c.title)}</b> <span class="chip warn">${esc(c.status)}</span>
-      <div class="muted small" style="margin-top:4px">${esc(c.description)}</div></div></div>`).join("")) || '<span class="muted">Şimdilik önerilen modül yok.</span>';
-    rows += '<p class="fine">Kendi modülünü yazmak için docs/moduller klasöründeki belgelere bak. Modüller bu uygulamaya .zip paketi olarak eklenir.</p>';
+    rows = '<button class="btn" id="refresh-store">Mağazayı yenile</button>';
   }
   if ($("#mod-rows").innerHTML !== rows) $("#mod-rows").innerHTML = rows;
+  if (MD.tab === "kesfet") {
+    const html = MD.message ? esc(MD.message) : MD.catalog.filter(c => c.title.toLocaleLowerCase("tr").includes(q)).map(c =>
+      `<div class="cat-card"><div><b>${esc(c.title)} · v${esc(c.version)}</b><p class="muted">${esc(c.description)}</p></div>
+       <button class="btn primary" data-store="${esc(c.id)}" ${c.status === "Kurulu" ? "disabled" : ""}>${esc(c.status)}</button></div>`).join("") || "Uygun modül bulunamadı.";
+    if ($("#mod-detail").innerHTML !== html) $("#mod-detail").innerHTML = html;
+    return;
+  }
   const m = MD.list.find((x) => x.id === MD.sel);
   const detail = m ? `<div class="md-head"><div class="mtile big" ${m.accent ? `style="--mc:${esc(m.accent)}"` : ""}>${m.iconUrl ? `<img src="${esc(m.iconUrl)}" alt="">` : m.icon ? esc(m.icon) : modIcon(m)}</div>
       <div><h2>${esc(m.title)}</h2><div class="sub"><span>v${esc(m.version)}</span>${m.author ? `<span>${esc(m.author)}</span>` : ""}${modChips(m)}</div></div></div>
     <div class="md-acts">
       ${m.hasPage ? `<button class="btn primary" data-modopen="${esc(m.id)}" ${m.running ? "" : "disabled"}><svg class="ic"><use href="#i-play"/></svg>Aç</button>` : ""}
       <button class="btn" data-modtoggle="${esc(m.id)}" data-on="${m.enabled ? 0 : 1}">${m.enabled ? "Devre dışı bırak" : "Etkinleştir"}</button>
-      ${m.builtin ? "" : `<button class="btn danger" data-modremove="${esc(m.id)}"><svg class="ic"><use href="#i-cop"/></svg>Sil</button>`}</div>
+      ${m.builtin ? "" : `<button class="btn" data-revoke="${esc(m.id)}">İzni kaldır</button><button class="btn danger" data-modremove="${esc(m.id)}"><svg class="ic"><use href="#i-cop"/></svg>Sil</button>`}</div>
     <p class="md-desc">${esc(m.description || "Bu modül için açıklama yazılmamış.")}</p>
     <div class="md-tabs"><div><h3>Bilgiler</h3><dl class="md-kv">
         <dt>Kimlik</dt><dd>${esc(m.id)}</dd><dt>Sürüm</dt><dd>${esc(m.version)}</dd><dt>Yazar</dt><dd>${esc(m.author || "–")}</dd>
@@ -589,7 +596,13 @@ $("#mod-file").addEventListener("change", async (ev) => {
     const r = await fetch("/api/modules/inspect", { method: "POST", headers: { "X-App-Token": TOKEN, "Content-Type": "application/zip" }, body: file });
     const js = await r.json().catch(() => ({}));
     if (!r.ok || js.ok === false) throw new Error(js.error || "HTTP " + r.status);
+    reviewPackage(js);
+  } catch (e) { toast("Paket kabul edilmedi: " + e.message, 6000); }
+});
+
+function reviewPackage(js) {
     const m = js.manifest;
+    $("#md-yes").textContent = "İzinleri onayla ve kur";
     $("#md-title").textContent = js.replaces ? "Modül güncellensin mi?" : "Modül kurulsun mu?";
     $("#md-body").innerHTML = `<dl class="md-kv" style="margin-bottom:12px"><dt>Ad</dt><dd><b>${esc(m.title)}</b></dd><dt>Sürüm</dt><dd>${esc(m.version)}${js.replaces ? ` (şimdiki: ${esc(js.replaces.version)})` : ""}</dd>
       <dt>Yazar</dt><dd>${esc(m.author || "–")}</dd><dt>Açıklama</dt><dd>${esc(m.description || "–")}</dd>
@@ -597,17 +610,27 @@ $("#mod-file").addEventListener("change", async (ev) => {
       ${js.warnings.map((w) => `<div class="md-note">${esc(w)}</div>`).join("")}
       <div class="md-note">Modül uygulamayla aynı yetkiyle çalışır: ALMS oturumunu ve bilgisayarındaki dosyaları kullanabilir. Sadece güvendiğin kişiden aldığın modülü kur.</div>`;
     const d = $("#mod-dialog");
+    d.returnValue = "";
     d.onclose = async () => {
       if (d.returnValue !== "yes") return;
       try {
-        await api("/api/modules/install", "POST", { token: js.token });
+        await api("/api/modules/install", "POST", { token: js.token, allowCode: true, permissions: m.permissions });
         toast("Modül kuruldu. Çalışması için uygulamayı kapatıp yeniden aç.", 6000);
         MD.sel = m.id; MD.tab = "kurulu"; await loadModules();
       } catch (e) { toast("Kurulamadı: " + e.message); }
     };
     d.showModal();
-  } catch (e) { toast("Paket kabul edilmedi: " + e.message, 6000); }
-});
+}
+
+async function refreshStore() {
+  MD.message = "Mağaza yükleniyor…";
+  renderModules();
+  try {
+    MD.catalog = (await api("/api/releases")).items;
+    MD.message = "";
+  } catch (e) { MD.message = "Mağazaya ulaşılamadı. " + e.message; }
+  renderModules();
+}
 
 async function loadLogs() {
   if (view !== "kayitlar") return;
@@ -710,6 +733,24 @@ document.addEventListener("click", async (ev) => {
     else if (t.dataset.accRemove) await removeAccount(t.dataset.accRemove);
     else if (t.id === "acc-add-btn") { $("#acc-add").hidden = !$("#acc-add").hidden; if (!$("#acc-add").hidden) { renderAccount(); $("#acc-user").focus(); } }
     else if (t.id === "acc-cancel") { $("#acc-add").hidden = true; $("#acc-err").hidden = true; $("#acc-form").reset(); }
+    else if (t.id === "history") {
+      const notes = $("#notes");
+      notes.hidden = !notes.hidden;
+      if (!notes.hidden) {
+        notes.textContent = "Yükleniyor…";
+        try {
+          const r = await api("/api/releases");
+          notes.textContent = r.history.map(h => `v${h.version} · ${h.date}\n${h.notes}`).join("\n\n") || "Sürüm bulunamadı.";
+        } catch (e) { notes.textContent = e.message; }
+      }
+    }
+    else if (t.dataset.store) reviewPackage(await api("/api/store/inspect", "POST", {id:t.dataset.store}));
+    else if (t.dataset.revoke && await confirmBox("İzin kaldırılsın mı? Çalışan kodu durdurmak için uygulamayı yeniden başlat.", "İzni kaldır")) {
+      await api("/api/modules/revoke", "POST", {id:t.dataset.revoke});
+      await loadModules();
+      toast("İzin kaldırıldı. Uygulamayı yeniden başlat.");
+    }
+    else if (t.dataset.modtab === "kesfet" || t.id === "refresh-store") { MD.tab = "kesfet"; await refreshStore(); return; }
     else if (t.dataset.modtab) { MD.tab = t.dataset.modtab; renderModules(); return; }
     else if (t.dataset.modsel) { MD.sel = t.dataset.modsel; renderModules(); return; }
     else if (t.id === "mod-add") { $("#mod-file").click(); return; }

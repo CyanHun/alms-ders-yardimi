@@ -1,8 +1,23 @@
-"""Paketlenmis uygulamanin giris noktasi (PyInstaller)."""
+"""One recovery attempt after an unexpected Windows process exit."""
 import multiprocessing
+import os
+import subprocess
+import sys
 
-from desktop.app import main
+
+def launch():
+    if len(sys.argv) == 1 and getattr(sys, "frozen", False) and "CYAN_WORKER" not in os.environ:
+        env = dict(os.environ, CYAN_WORKER=str(os.getpid()), PYINSTALLER_RESET_ENVIRONMENT="1")
+        code = subprocess.call([sys.executable], env=env)
+        if code and code not in (130, 0xC000013A):
+            env["CYAN_SAFE_MODE"] = "1"
+            return subprocess.call([sys.executable], env=env)
+        return code
+    from desktop.app import main
+    main()
+    return 0
+
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()
-    main()
+    sys.exit(launch())

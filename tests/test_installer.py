@@ -68,3 +68,24 @@ def test_kaldirma_temizlik_komutu_gercekten_siler(tmp_path):
     cmds = [f'rmdir /s /q "{d / "_internal"}"', f'del /f /q "{d / "ALMS-Ders-Izleme.exe"}"', f'rmdir "{d}"']
     assert subprocess.run(installer.cleanup_command(cmds), creationflags=0x08000000).returncode == 0
     assert not d.exists()
+
+
+def test_rollback_on_health_failure(tmp_path, monkeypatch, no_running_app):
+    target = tmp_path / "app"
+    target.mkdir()
+    (target / installer.EXE_NAME).write_text("old")
+    (target / "_internal").mkdir()
+    (target / "_internal" / "old.dll").write_text("ok")
+    (target / "kurulum.json").write_text('{"version":"1"}')
+    archive = tmp_path / "update.zip"
+    _payload(archive, {"app/" + installer.EXE_NAME: "new", "app/_internal/new.dll": "new"})
+    def fail(*args, **kwargs):
+        assert (target / installer.EXE_NAME).read_text() == "new"
+        raise RuntimeError("health")
+    monkeypatch.setattr(installer.subprocess, "run", fail)
+    with pytest.raises(RuntimeError, match="health"):
+        installer.install(str(archive), "2", ["/sessiz", "/guncelle", f"/hedef={target}"])
+    assert (target / installer.EXE_NAME).read_text() == "old"
+    assert (target / "_internal" / "old.dll").read_text() == "ok"
+    assert installer.installed_version(target) == "1"
+    assert (tmp_path / "data/updates/rejected.txt").read_text() == "2"

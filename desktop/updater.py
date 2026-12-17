@@ -86,6 +86,13 @@ class Updater:
     def public(self) -> Dict[str, Any]:
         return {**self.state, "current": self.current, "mode": self.settings().get("updateMode", "otomatik")}
 
+    def rejected(self, version):
+        try:
+            with open(os.path.join(self.folder, "rejected.txt"), encoding="utf8") as f:
+                return f.read().strip() == version
+        except OSError:
+            return False
+
     async def check(self) -> Optional[Dict[str, Any]]:
         async with self._lock:
             self.state.update(status="checking", error=None)
@@ -96,6 +103,9 @@ class Updater:
                 log.warning(f"Guncelleme denetlenemedi: {e}")
                 return None
             self.state["checkedAt"] = time.time()
+            if info and self.rejected(info["version"]):
+                self.state.update(status="error", error="Kurulum geri alındı. Yeni sürüm bekleniyor.")
+                return None
             if not info:
                 self.state.update(status="uptodate", latest=self.current)
                 log.info(f"Guncelleme yok (surum {self.current})")
@@ -186,7 +196,7 @@ class Updater:
                 meta = json.load(open(p + ".json", encoding="utf-8"))
             except Exception:
                 continue
-            if newer(meta.get("version", "0"), self.current) and sha256_file(p) == meta.get("sha256"):
+            if not self.rejected(meta.get("version")) and newer(meta.get("version", "0"), self.current) and sha256_file(p) == meta.get("sha256"):
                 return p
         return None
 
@@ -195,10 +205,13 @@ class Updater:
         if sys.platform != "win32":  # pragma: no cover
             raise RuntimeError("Güncelleme sadece Windows'ta kurulabilir.")
         flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-        args = [path, "/sessiz", "/guncelle", "/baslat", f"/bekle={os.getpid()}"]
+        args = [path, "/sessiz", "/guncelle", "/baslat", f"/bekle={os.getenv('CYAN_WORKER') or os.getpid()}"]
         if getattr(sys, "frozen", False):  # nereye kuruluysa oraya guncelle
             args.append(f"/hedef={os.path.dirname(sys.executable)}")
-        subprocess.Popen(args, creationflags=flags, close_fds=True)
+        env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+        env.pop("CYAN_WORKER", None)
+        env.pop("CYAN_SAFE_MODE", None)
+        subprocess.Popen(args, creationflags=flags, close_fds=True, env=env)
         self.state["status"] = "installing"
         log.info(f"Guncelleme kuruluyor: {os.path.basename(path)}")
 

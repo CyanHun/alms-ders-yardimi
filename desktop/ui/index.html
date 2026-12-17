@@ -74,6 +74,7 @@
   </nav>
 
   <main class="main">
+    <div class="md-note" hidden id="safe-mode">Beklenmedik kapanma sonrası güvenli mod açıldı. Harici modüller ve otomatik güncelleme bu oturumda kapalı. Sorunlu modülü devre dışı bırakıp uygulamayı yeniden açabilirsin.</div>
     <div class="banner warn" id="demo-banner" hidden>DEMO modu: sahte verilerle çalışıyor, ALMS'ye bağlanılmıyor.</div>
     <div class="banner err" id="login-banner" hidden></div>
     <div class="banner info" id="loading-banner" hidden><span class="spinner"></span>ALMS'ye bağlanılıyor, dersler yükleniyor…</div>
@@ -204,7 +205,7 @@
           <b class="big" id="s-slots-val">–</b>
           <button class="btn" id="s-slots-suggest">Önerileni kullan</button>
         </div>
-        <p class="muted" id="s-sys"></p>
+        <p id="performance"></p><p class="muted" id="s-sys"></p>
       </div>
       <div class="card">
         <h2>İzleme</h2>
@@ -228,7 +229,7 @@
       </div>
       <div class="card">
         <h2>Güncellemeler</h2>
-        <p><b id="u-version">–</b> <span class="muted" id="u-status"></span></p>
+        <button class="btn" id="history">Sürüm geçmişi ve yenilikler</button><div id="notes" hidden style="max-height:280px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere"></div><p><b id="u-version">–</b> <span class="muted" id="u-status"></span></p>
         <div class="row">
           <label for="u-mode"><b>Güncelleme</b></label>
           <select id="u-mode">
@@ -276,7 +277,7 @@
           <button class="btn primary" id="mod-add"><svg class="ic"><use href="#i-arti"/></svg>Modül ekle</button></div></header>
       <div class="mods">
         <div class="card mods-side">
-          <div class="seg"><button data-modtab="kurulu" class="on">Kurulu <span id="mod-count"></span></button><button data-modtab="kesfet">Keşfet</button></div>
+          <div class="seg"><button data-modtab="kurulu" class="on">Kurulu <span id="mod-count"></span></button><button data-modtab="kesfet">Mağaza</button></div>
           <input id="mod-q" placeholder="Modül ara…">
           <div id="mod-rows"></div>
         </div>

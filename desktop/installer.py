@@ -12,6 +12,7 @@ Kaldirma: uygulama 'ALMS-Ders-Izleme.exe --kaldir' ile uninstall() cagirir.
 Kullanicinin dosyalarina (Indirilenler, ayarlar) kurulumda dokunulmaz; kaldirmada ayarlar sorularak silinir.
 """
 import ctypes
+from pathlib import Path
 import json
 import logging
 import os
@@ -153,6 +154,76 @@ def installed_version(target: str) -> Optional[str]:
         return None
 
 
+MANAGED = ("_internal", "KULLANIM.txt", EXE_NAME, "kurulum.json")
+
+
+def recover(target, txn):
+    journal = txn / "journal.json"
+    if not journal.exists():
+        return
+    original = json.loads(journal.read_text(encoding="utf8"))
+    for name in reversed(MANAGED):
+        saved = txn / "old" / name
+        dest = target / name
+        if saved.exists() or name not in original:
+            if dest.exists():
+                dest.rename(txn / ("failed-" + name))
+            if saved.exists():
+                saved.rename(dest)
+    journal.unlink()
+
+
+def deploy(target, payload, version, verify):
+    txn = target / ".cyan-update"
+    if txn.exists():
+        recover(target, txn)
+        txn.rename(target / (".cyan-recovered-" + str(time.time_ns())))
+    txn.mkdir()
+    stage = txn / "new"
+    backup = txn / "old"
+    journal = txn / "journal.json"
+    size = 0
+    try:
+        stage.mkdir()
+        backup.mkdir()
+        with zipfile.ZipFile(payload) as z:
+            for item in z.infolist():
+                rel = item.filename.replace(chr(92), "/").partition("/")[2]
+                parts = rel.split("/")
+                if item.is_dir() or not rel or any(x in ("", ".", "..") or ":" in x for x in parts):
+                    continue
+                if rel not in (EXE_NAME, "KULLANIM.txt") and parts[0] != "_internal":
+                    continue
+                dest = stage.joinpath(*parts)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(item) as src, dest.open("xb") as dst:
+                    shutil.copyfileobj(src, dst)
+                size += item.file_size
+        if not (stage / EXE_NAME).is_file() or (verify and not (stage / "_internal").is_dir()):
+            raise ValueError("Eksik kurulum paketi")
+        (stage / "kurulum.json").write_text(json.dumps(dict(version=version,
+            installedAt=time.strftime("%Y-%m-%d %H:%M:%S"))), encoding="utf8")
+        original = [n for n in MANAGED if (target / n).exists()]
+        (txn / "pending").write_text(json.dumps(original), encoding="utf8")
+        (txn / "pending").rename(journal)
+        for name in MANAGED:
+            if name in original:
+                (target / name).rename(backup / name)
+            if (stage / name).exists():
+                (stage / name).rename(target / name)
+        if verify:
+            subprocess.run([str(target / EXE_NAME), "--health-check"], cwd=target,
+                           timeout=45, check=True, creationflags=0x08000000)
+        journal.unlink()
+        return size
+    except Exception:
+        recover(target, txn)
+        raise
+    finally:
+        if not journal.exists():
+            shutil.rmtree(txn, ignore_errors=True)
+
+
 def install(payload: str, version: str, argv) -> int:
     a = parse_args(argv)
     silent = "sessiz" in a
@@ -180,32 +251,20 @@ def install(payload: str, version: str, argv) -> int:
             deadline = time.time() + 30
         time.sleep(1)
 
-    # Dosyalar: eski program dosyalari degisir, kullanicinin dosyalarina dokunulmaz
-    os.makedirs(target, exist_ok=True)
-    internal = os.path.join(target, "_internal")
-    if os.path.isdir(internal):
-        shutil.rmtree(internal, ignore_errors=True)
-    size = 0
-    with zipfile.ZipFile(payload) as z:
-        for info in z.infolist():
-            parts = info.filename.replace("\\", "/").split("/", 1)
-            if len(parts) < 2 or not parts[1]:
-                continue
-            rel = parts[1]
-            dest = os.path.normpath(os.path.join(target, rel))
-            if not dest.startswith(target + os.sep):  # zip icinden klasor disina yazma
-                continue
-            if info.is_dir():
-                os.makedirs(dest, exist_ok=True)
-                continue
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            with z.open(info) as src, open(dest, "wb") as dst:
-                shutil.copyfileobj(src, dst)
-            size += info.file_size
-    json.dump({"version": version, "installedAt": time.strftime("%Y-%m-%d %H:%M:%S")},
-              open(os.path.join(target, "kurulum.json"), "w", encoding="utf-8"))
-    exe = os.path.join(target, EXE_NAME)
-    log.info(f"Dosyalar kuruldu ({size // 1024} KB)")
+    target_dir = Path(target)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    exe = str(target_dir / EXE_NAME)
+    try:
+        size = deploy(target_dir, payload, version, "kisayolsuz" not in a)
+    except Exception:
+        log.exception("Kurulum başarısız, geri dönüş denendi")
+        if old and installed_version(target) == old:
+            rejected = Path(data_folder()) / "updates" / "rejected.txt"
+            rejected.parent.mkdir(parents=True, exist_ok=True)
+            rejected.write_text(version, encoding="utf8")
+            if "baslat" in a:
+                subprocess.Popen([exe], cwd=target)
+        raise
 
     if "kisayolsuz" not in a:
         start_lnk, desk_lnk = shortcut_paths()
