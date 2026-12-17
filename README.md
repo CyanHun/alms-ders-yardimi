@@ -1,0 +1,58 @@
+# ALMS Çoklu Ders İzleme (VDS sürümü)
+
+Kapadokya Üniversitesi uzaktan eğitim sistemindeki (ALMS / Perculus) ders kayıtlarını bir sunucuda aynı anda 4 bölmede oynatan, canlı derslere otomatik giren ve izleme yüzdelerini takip eden panel.
+
+Sürüm notları: [CHANGELOG.md](CHANGELOG.md)
+
+## Nasıl çalışır?
+1. **Panel sunucusu** (`panel/server.py`, Python + aiohttp) ALMS'ye giriş yapar, dersleri, yüzdeleri ve canlı dersleri API'den okur.
+2. Bir dersi açmak için ALMS'den Perculus giriş linki ister (`api/virtualclass/join`) ve linki bir **Chromium** penceresinde açar.
+3. Chromium pencereleri **Xvfb** sanal ekranında (1920x1080) 2x2 dizilir; **xdotool** pencereleri yerleştirir ve oynatır.
+4. Perculus izlenen süreyi kendisi kaydeder; panel 3 dakikada bir `calculateprogress` ile yüzdeleri günceller.
+5. **x11vnc + noVNC** sanal ekranı panele canlı aktarır.
+6. Önde **nginx** (HTTPS) ve kendi giriş servisi (`auth/auth.py`) çalışır.
+
+## Klasörler
+| Yol | İçerik |
+|---|---|
+| `panel/` | Docker imajı: panel sunucusu, arayüz (`static/index.html`), Chromium çerez eklentisi (`ext/`) |
+| `auth/` | Panelin giriş sayfası ve oturum çerezi (systemd servisi) |
+| `nginx/` | Örnek nginx ayarı (`PANEL_ALAN_ADI`, `SUNUCU_IP` yer tutucularıyla) |
+
+## Kurulum (Ubuntu VDS)
+```bash
+# 1) Panel imajı
+cd panel
+cp .env.example .env            # ALMS numarası ve şifresi (sonra panelden de değiştirilebilir)
+docker build -t almsp-panel:latest .
+mkdir -p /opt/almsp-panel/config /opt/almsp-panel/profiles && chmod 700 /opt/almsp-panel/config
+docker run -d --name almsp-panel --restart unless-stopped --shm-size 2g \
+  -p 127.0.0.1:6081:6080 -p 127.0.0.1:8091:8090 \
+  --env-file .env \
+  -v /opt/almsp-panel/config:/config \
+  -v /opt/almsp-panel/profiles:/data/profiles \
+  almsp-panel:latest
+
+# 2) Giriş servisi (kullanıcılar htpasswd dosyasından, SHA-512)
+mkdir -p /opt/almsp-auth && cp ../auth/auth.py /opt/almsp-auth/
+htpasswd -B -c /opt/almsp-panel/.htpasswd kullanici   # ya da: openssl passwd -6
+cp ../auth/almsp-auth.service /etc/systemd/system/ && systemctl enable --now almsp-auth
+
+# 3) nginx + sertifika
+#    nginx/almsp_panel.conf.example dosyasındaki PANEL_ALAN_ADI ve SUNUCU_IP'yi doldurup nginx'e ekleyin,
+#    certbot certonly --webroot -w /www/wwwroot/acme -d PANEL_ALAN_ADI
+```
+
+## Kalıcı veriler (`/opt/almsp-panel/config`, depoya girmez)
+- `almsp_credentials.json`: ALMS bilgileri (yalnızca root okuyabilir)
+- `panel_settings.json`: otomasyon ayarları ve güvenlik payı
+- `courses_cache.json`: son başarılı ders listesi
+- `logs/panel.log*`: ayrıntılı kayıtlar, `logs/shots/`: canlı ders ekran görüntüleri
+
+## Güvenlik
+- `.env`, `config/`, `.htpasswd`, sertifikalar ve tarayıcı profilleri `.gitignore` ile dışarıda tutulur.
+- Loglara ALMS şifresi, giriş anahtarı ve Perculus link parametreleri yazılmaz.
+- Panel API'si sadece giriş yapmış oturumla erişilebilir; 15 dakikada 8 hatalı denemede IP bekletilir.
+
+## Not
+Bu araç ders kayıtlarını ekran başında olmadan oynatır. Kullanmadan önce okulunuzun devam ve kullanım kurallarını göz önünde bulundurun.

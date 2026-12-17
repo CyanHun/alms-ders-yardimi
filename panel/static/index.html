@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ALMS · 4'lü Ders İzleme Paneli</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --panel: #111827;
+      --card: #1f2937;
+      --border: #374151;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      overflow: hidden;
+    }
+    #sidebar {
+      width: 400px;
+      min-width: 340px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      transition: width 0.2s ease;
+    }
+    #sidebar.collapsed {
+      width: 0;
+      min-width: 0;
+      overflow: hidden;
+      border-right: none;
+    }
+    .header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #0f172a;
+    }
+    .header h1 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    #who {
+      font-size: 12px; color: #cbd5e1; margin: -2px 0 8px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    #who b { color: #f3f4f6; }
+    #who-no { color: var(--muted); }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      font-size: 12px;
+    }
+    .stat-box {
+      background: var(--card);
+      padding: 6px 8px;
+      border-radius: 6px;
+      text-align: center;
+      border: 1px solid var(--border);
+    }
+    .stat-box b { display: block; font-size: 16px; margin-top: 2px; }
+    .actions {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .btn-row { display: flex; gap: 6px; }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      flex: 1;
+      transition: background 0.15s;
+    }
+    button:hover { background: #374151; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { background: var(--accent-hover); }
+    button.success { background: #059669; border-color: #059669; color: #fff; }
+    button.danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+    .toggles {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      padding-top: 2px;
+    }
+    .toggles label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+    .slots-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 6px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #0d1321;
+    }
+    .slot-card {
+      min-width: 0;
+      overflow: hidden;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 8px;
+      font-size: 11px;
+    }
+    .slot-card.active { border-color: var(--ok); }
+    .slot-top span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .slot-top { gap: 4px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; font-weight: 700; }
+    .slot-close { flex: 0; padding: 1px 6px; font-size: 10px; background: #7f1d1d; border: none; }
+    .slot-name { color: #d1d5db; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .filters {
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 6px;
+    }
+    .filters select, .filters input {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+    .filters select { width: 135px; }
+    .filters input { flex: 1; }
+    #lesson-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .course-group h3 {
+      font-size: 12.5px;
+      color: #93c5fd;
+      margin: 0 -14px 6px;
+      position: sticky;
+      top: -10px;            /* listenin 10px ust boslugunu da kapat */
+      z-index: 2;
+      background: var(--panel);
+      padding: 10px 14px 6px;
+      box-shadow: 0 6px 6px -6px rgba(0, 0, 0, 0.6);
+    }
+    .lesson-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 9px;
+      margin-bottom: 6px;
+      font-size: 11.5px;
+    }
+    .lesson-item.done { border-left: 3px solid var(--ok); opacity: 0.85; }
+    .lesson-item.todo { border-left: 3px solid var(--warn); }
+    .lesson-title { font-weight: 600; margin-bottom: 4px; display: flex; justify-content: space-between; gap: 6px; }
+    .badge {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 99px;
+      white-space: nowrap;
+    }
+    .badge.ok { background: rgba(16,185,129,0.2); color: #34d399; }
+    .badge.wait { background: rgba(245,158,11,0.2); color: #fbbf24; }
+    .badge.lock { background: rgba(239,68,68,0.2); color: #f87171; }
+    .alms { font-size: 10px; padding: 0 5px; border-radius: 4px; font-weight: 600; }
+    .alms.ok { background: rgba(16,185,129,0.15); color: #34d399; }
+    .alms.bad { background: rgba(239,68,68,0.18); color: #fca5a5; }
+    .alms.wait { background: rgba(148,163,184,0.15); color: #cbd5e1; }
+    .meta { color: var(--muted); font-size: 10.5px; margin-bottom: 6px; }
+    .bar-wrap { height: 5px; background: #111827; border-radius: 3px; overflow: hidden; margin-bottom: 6px; }
+    .bar-fill { height: 100%; background: var(--accent); }
+    .bar-fill.ok { background: var(--ok); }
+    .slot-btns { display: flex; gap: 4px; }
+    .slot-btns button { padding: 4px 0; font-size: 11px; }
+    .slot-btns button.here { background: #059669; border-color: #10b981; color: #fff; }
+    .slot-btns button.here:hover { background: #047857; }
+    #viewer {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #000;
+      position: relative;
+    }
+    #topbar {
+      height: 34px;
+      background: #0f172a;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+    #topbar .left { display: flex; align-items: center; gap: 8px; }
+    #toggle-btn { flex: 0; white-space: nowrap; padding: 4px 10px; }
+    #toast { color: #60a5fa; font-weight: 600; }
+    #topbar .right { display: flex; align-items: center; gap: 6px; }
+    #topbar .right button, #topbar .right a { flex: 0; white-space: nowrap; padding: 4px 10px; }
+    a.logout {
+      color: #fecaca; background: #3f1d1d; border: 1px solid #7f1d1d; border-radius: 6px;
+      font-size: 12px; font-weight: 600; text-decoration: none;
+    }
+    a.logout:hover { background: #7f1d1d; color: #fff; }
+    #acct-btn.bad { border-color: var(--danger); color: #fca5a5; }
+    #login-alert {
+      display: none; margin: 10px 14px 0; padding: 9px 10px; border-radius: 6px;
+      background: #3f1d1d; border: 1px solid #7f1d1d; color: #fecaca; font-size: 12px; line-height: 1.4;
+    }
+    #login-alert button { margin-top: 7px; width: 100%; }
+    #acct-modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+      z-index: 50; align-items: center; justify-content: center; padding: 16px;
+    }
+    #acct-modal.open, #logs-modal.open { display: flex; }
+    #logs-modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+      z-index: 50; align-items: center; justify-content: center; padding: 12px;
+    }
+    .modal-card {
+      width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 20px;
+    }
+    .modal-card h2 { font-size: 16px; margin-bottom: 4px; }
+    .modal-card p.sub { font-size: 12px; color: var(--muted); margin-bottom: 14px; line-height: 1.45; }
+    .modal-card label { display: block; font-size: 12px; color: #d1d5db; margin: 10px 0 5px; }
+    .modal-card input {
+      width: 100%; padding: 9px 10px; font-size: 14px; border-radius: 6px;
+      border: 1px solid var(--border); background: #0b0f19; color: var(--text);
+    }
+    .modal-card .status { font-size: 12px; margin-top: 12px; min-height: 16px; }
+    .modal-card .status.err { color: #fca5a5; }
+    .modal-card .status.ok { color: #6ee7b7; }
+    .modal-card .btn-row { margin-top: 14px; }
+    #logs-modal .modal-card { max-width: 1100px; height: 88vh; display: flex; flex-direction: column; }
+    #logs-box {
+      flex: 1; overflow: auto; background: #05080f; border: 1px solid var(--border); border-radius: 6px;
+      padding: 8px; font: 11.5px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word;
+    }
+    #logs-box .w { color: #fbbf24; } #logs-box .e { color: #f87171; } #logs-box .d { color: #6b7280; }
+    .log-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 8px 0; font-size: 12px; }
+    .log-tools select, .log-tools button { flex: 0; padding: 6px 10px; }
+    #shots { display: flex; gap: 6px; overflow-x: auto; margin-top: 8px; min-height: 0; }
+    #shots a { flex: 0 0 auto; font-size: 10px; color: var(--muted); text-align: center; text-decoration: none; }
+    #shots img { display: block; width: 160px; height: 90px; object-fit: cover; border: 1px solid var(--border); border-radius: 4px; }
+    #novnc-frame {
+      flex: 1;
+      width: 100%;
+      border: none;
+      background: #000;
+    }
+    /* ---- Telefon / dar ekran ---- */
+    @media (max-width: 820px) {
+      body { flex-direction: column; height: auto; min-height: 100vh; overflow-x: hidden; overflow-y: auto; }
+      #viewer { order: 1; flex: none; }
+      #sidebar {
+        order: 2; width: 100%; min-width: 0; height: auto;
+        border-right: none; border-top: 1px solid var(--border);
+      }
+      #sidebar.collapsed { display: none; }
+      #topbar { height: auto; flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
+      #topbar .left, #topbar .right { flex-wrap: wrap; gap: 6px; }
+      #topbar .right { width: 100%; }
+      #topbar .right button, #topbar .right a { flex: 1; text-align: center; padding: 8px 6px; }
+      #toggle-btn { padding: 8px 10px; }
+      #toast { font-size: 11px; line-height: 1.3; }
+      #novnc-frame { flex: none; height: 56.25vw; min-height: 200px; }
+      #lesson-list { overflow: visible; flex: none; }
+      .course-group h3 { top: 0; }  /* telefonda sayfa kayar, liste degil */
+      .toggles { flex-wrap: wrap; row-gap: 8px; }
+      .toggles label { font-size: 12.5px; }
+      button { min-height: 38px; font-size: 13px; }
+      .slot-close { min-height: 0; }
+      .slot-btns button { font-size: 12px; }
+      .filters select { width: 150px; }
+      .filters select, .filters input { font-size: 14px; padding: 8px; }
+      #inp-target { font-size: 14px !important; width: 56px !important; }
+      .modal-card input { font-size: 16px; }
+    }
+    @media (max-width: 420px) {
+      .stats { font-size: 11px; }
+      .slots-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="header">
+      <h1>
+        <span>Çoklu Ders İzleme</span>
+        <span id="sync-time" style="font-size:11px;color:var(--muted);font-weight:400;">Yükleniyor...</span>
+      </h1>
+      <div id="who" title="Panelin şu an kullandığı ALMS hesabı">👤 <b id="who-name">—</b> <span id="who-no"></span></div>
+      <div class="stats">
+        <div class="stat-box">Toplam Ders<b id="st-total">-</b></div>
+        <div class="stat-box" style="color:#34d399">Tamamlanan<b id="st-done">-</b></div>
+        <div class="stat-box" style="color:#fbbf24">Eksik (İzlenir)<b id="st-todo">-</b></div>
+      </div>
+    </div>
+
+    <div id="login-alert">
+      <b>ALMS'ye giriş yapılamadı.</b>
+      <div id="login-alert-msg"></div>
+      <button class="primary" onclick="openAccount()">ALMS bilgilerini düzenle</button>
+    </div>
+
+    <div class="actions">
+      <button class="primary" onclick="fillFour()">⚡ İlk 4 Eksik Dersi 2x2 Aç</button>
+      <div class="btn-row">
+        <button class="success" onclick="syncProgress()">🔄 Yüzdeleri Güncelle</button>
+        <button onclick="loadState(true)">📋 Listeyi Yenile</button>
+        <button class="danger" style="flex:0.7" onclick="closeSlot(0)">🧹 Kapat</button>
+      </div>
+      <div class="toggles">
+        <label title="Açık ders hedefe ulaştığında ya da süresi bittiğinde yerine sıradaki eksik dersi açar; boş kalan bölmeleri de doldurur (7/24)">
+          <input type="checkbox" id="chk-autonext" onchange="saveSettings()" /> Bitenin yerine sıradakini aç
+        </label>
+        <label title="Canlı ders başladığında otomatik olarak boş bölmeye açar">
+          <input type="checkbox" id="chk-autolive" onchange="saveSettings()" checked /> Canlı ders oto-giriş
+        </label>
+        <label title="Hedef her dersin ALMS kriteridir (%70, %75...). Buraya yazılan sayı kriterin üstüne güvenlik payı olarak eklenir. 0 = tam ALMS kriteri.">
+          Pay +%<input type="number" id="inp-target" min="0" max="30" step="1" value="0"
+            style="width:46px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:1px 4px;font-size:11.5px;"
+            onchange="saveSettings()" />
+        </label>
+      </div>
+    </div>
+
+    <div class="slots-grid" id="slots-box"></div>
+
+    <div class="filters">
+      <select id="flt-status" onchange="renderLessons()">
+        <option value="todo">Sadece Eksikler</option>
+        <option value="all">Tüm Dersler</option>
+        <option value="done">Tamamlananlar</option>
+      </select>
+      <input type="text" id="flt-q" placeholder="Ders veya hafta ara..." oninput="renderLessons()" />
+    </div>
+
+    <div id="lesson-list"></div>
+  </aside>
+
+  <main id="viewer">
+    <div id="topbar">
+      <div class="left">
+        <button id="toggle-btn" onclick="toggleSidebar()">☰ Paneli Gizle/Göster</button>
+        <span id="toast">VDS 2x2 Canlı Ekran (1920×1080) — Bölmelere doğrudan tıklayıp kontrol edebilirsiniz</span>
+      </div>
+      <div class="right">
+        <button onclick="reloadVnc()">📺 Ekranı Yenile</button>
+        <button onclick="openLogs()">📜 Kayıtlar</button>
+        <button id="acct-btn" onclick="openAccount()">👤 ALMS Hesabı</button>
+        <a class="logout" href="/logout" onclick="return confirm('Panelden çıkış yapılsın mı? Açık dersler sunucuda çalışmaya devam eder.')">⎋ Çıkış yap</a>
+      </div>
+    </div>
+    <iframe id="novnc-frame" src="/novnc/vnc.html?autoconnect=true&resize=scale&reconnect=true&path=websockify"></iframe>
+  </main>
+
+  <div id="acct-modal" onclick="if (event.target === this) closeAccount()">
+    <form class="modal-card" onsubmit="saveAccount(event)" autocomplete="off">
+      <h2>ALMS Hesabı</h2>
+      <p class="sub">Uzaktan eğitim (ALMS) kullanıcı adı ve şifresi. Kaydetmeden önce giriş denenir; bilgiler sadece doğruysa kaydedilir. Şifreyi değiştirmeyeceksen boş bırak.</p>
+      <label for="acct-user">Kullanıcı adı (öğrenci no)</label>
+      <input id="acct-user" type="text" autocomplete="off" required />
+      <label for="acct-pass">Şifre</label>
+      <input id="acct-pass" type="password" autocomplete="new-password" placeholder="Değiştirmeyeceksen boş bırak" />
+      <div class="status" id="acct-status"></div>
+      <div class="btn-row">
+        <button type="button" onclick="closeAccount()">Vazgeç</button>
+        <button type="submit" class="primary" id="acct-save">Dene ve kaydet</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="logs-modal" onclick="if (event.target === this) closeLogs()">
+    <div class="modal-card">
+      <h2>Kayıtlar</h2>
+      <div class="log-tools">
+        <select id="log-level" onchange="loadLogs()">
+          <option value="info">Önemli olanlar</option>
+          <option value="all">Hepsi (ayrıntılı)</option>
+          <option value="error">Sadece uyarı/hata</option>
+        </select>
+        <label><input type="checkbox" id="log-auto" checked> 5 sn'de bir yenile</label>
+        <button onclick="loadLogs()">Yenile</button>
+        <button onclick="takeShot()">📷 Ekran görüntüsü al</button>
+        <button onclick="closeLogs()" style="margin-left:auto">Kapat</button>
+      </div>
+      <div id="logs-box">Yükleniyor...</div>
+      <div id="shots"></div>
+    </div>
+  </div>
+
+  <script>
+    let STATE = { lessons: [], slots: {}, summary: {}, settings: {} };
+
+    function setToast(msg) {
+      document.getElementById("toast").textContent = msg;
+    }
+
+    function toggleSidebar() {
+      document.getElementById("sidebar").classList.toggle("collapsed");
+    }
+
+    function reloadVnc() {
+      const f = document.getElementById("novnc-frame");
+      f.src = "/novnc/vnc.html?autoconnect=true&resize=scale&reconnect=true&path=websockify&t=" + Date.now();
+    }
+
+    let ACCOUNT = null;
+
+    function renderAccount(acc) {
+      if (!acc) return;
+      ACCOUNT = acc;
+      document.getElementById("who-name").textContent = acc.fullName || acc.username || "Hesap girilmemiş";
+      document.getElementById("who-no").textContent = acc.studentNo ? "· " + acc.studentNo : "";
+      document.getElementById("acct-btn").textContent = "👤 " + (acc.fullName ? acc.fullName.split(" ")[0] : "ALMS Hesabı");
+      const alert = document.getElementById("login-alert");
+      const btn = document.getElementById("acct-btn");
+      if (acc.error) {
+        document.getElementById("login-alert-msg").textContent = acc.error;
+        alert.style.display = "block";
+        btn.classList.add("bad");
+      } else {
+        alert.style.display = "none";
+        btn.classList.remove("bad");
+      }
+    }
+
+    function openAccount() {
+      const st = document.getElementById("acct-status");
+      document.getElementById("acct-user").value = (ACCOUNT && ACCOUNT.username) || "";
+      document.getElementById("acct-pass").value = "";
+      if (ACCOUNT && ACCOUNT.error) { st.className = "status err"; st.textContent = ACCOUNT.error; }
+      else { st.className = "status"; st.textContent = ""; }
+      document.getElementById("acct-modal").classList.add("open");
+      document.getElementById("acct-user").focus();
+    }
+
+    function closeAccount() {
+      document.getElementById("acct-modal").classList.remove("open");
+      document.getElementById("acct-pass").value = "";
+    }
+
+    async function saveAccount(ev) {
+      ev.preventDefault();
+      const st = document.getElementById("acct-status");
+      const btn = document.getElementById("acct-save");
+      const username = document.getElementById("acct-user").value.trim();
+      const password = document.getElementById("acct-pass").value;
+      btn.disabled = true;
+      st.className = "status"; st.textContent = "ALMS'ye giriş deneniyor...";
+      try {
+        const r = await fetch("/api/account", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        const js = await r.json().catch(() => ({}));
+        if (r.status === 401) { location.href = "/login"; return; }
+        if (!r.ok || !js.ok) throw new Error(js.error || ("HTTP " + r.status));
+        renderAccount(js.account);
+        st.className = "status ok"; st.textContent = "Giriş başarılı, bilgiler kaydedildi.";
+        setTimeout(closeAccount, 900);
+        loadState(false);
+      } catch (e) {
+        st.className = "status err"; st.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+        document.getElementById("acct-pass").value = "";
+      }
+    }
+
+    let LOG_TIMER = null;
+    function escHtml(t) { return t.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
+    async function loadLogs() {
+      const level = document.getElementById("log-level").value;
+      try {
+        const js = await api(`/api/logs?lines=400&level=${level}`);
+        const box = document.getElementById("logs-box");
+        const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+        box.innerHTML = js.lines.map(l => {
+          const cls = l.includes(" ERROR ") ? "e" : (l.includes(" WARNING ") ? "w" : (l.includes(" DEBUG ") ? "d" : ""));
+          return `<div class="${cls}">${escHtml(l)}</div>`;
+        }).join("") || "Henüz kayıt yok.";
+        if (atBottom) box.scrollTop = box.scrollHeight;
+        const sh = await api("/api/shots");
+        document.getElementById("shots").innerHTML = sh.shots.map(n =>
+          `<a href="/api/shots/${n}" target="_blank"><img loading="lazy" src="/api/shots/${n}">${n.replace(".png", "")}</a>`).join("");
+      } catch (e) {
+        document.getElementById("logs-box").textContent = "Kayıtlar alınamadı: " + e.message;
+      }
+    }
+    function openLogs() {
+      document.getElementById("logs-modal").classList.add("open");
+      loadLogs().then(() => { const b = document.getElementById("logs-box"); b.scrollTop = b.scrollHeight; });
+      clearInterval(LOG_TIMER);
+      LOG_TIMER = setInterval(() => { if (document.getElementById("log-auto").checked) loadLogs(); }, 5000);
+    }
+    function closeLogs() {
+      document.getElementById("logs-modal").classList.remove("open");
+      clearInterval(LOG_TIMER);
+    }
+    async function takeShot() {
+      setToast("Ekran görüntüsü alınıyor...");
+      try {
+        const r = await api("/api/screenshot", "POST", {});
+        setToast(r.ok ? "Ekran görüntüsü kaydedildi." : "Ekran görüntüsü alınamadı.");
+        loadLogs();
+      } catch (e) { setToast("Hata: " + e.message); }
+    }
+
+    async function api(path, method = "GET", body = null) {
+      const opts = { method, headers: {} };
+      if (body !== null) {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(body);
+      }
+      const r = await fetch(path, opts);
+      if (r.status === 401) { location.href = "/login"; throw new Error("Oturum süresi doldu"); }
+      const js = await r.json();
+      if (!r.ok) throw new Error(js.error || ("HTTP " + r.status));
+      return js;
+    }
+
+    async function loadState(refresh = false) {
+      try {
+        if (refresh) setToast("ALMS üzerinden dersler taranıyor...");
+        const data = await api("/api/state" + (refresh ? "?refresh=1" : ""));
+        STATE = data;
+        renderAll();
+        renderAccount(data.account);
+        if (data.scanError) setToast("Hata: " + data.scanError);
+        else if (refresh) setToast("Ders listesi güncellendi.");
+      } catch (e) {
+        setToast("Hata: " + e.message);
+      }
+    }
+
+    function renderAll() {
+      const s = STATE.summary || {};
+      document.getElementById("st-total").textContent = s.total ?? "-";
+      document.getElementById("st-done").textContent = s.completed ?? "-";
+      document.getElementById("st-todo").textContent = s.incompleteReplayable ?? "-";
+      if (s.lastScanTs) {
+        const d = new Date(s.lastScanTs * 1000);
+        document.getElementById("sync-time").textContent = d.toLocaleTimeString("tr-TR");
+      }
+      document.getElementById("chk-autonext").checked = !!(STATE.settings && STATE.settings.autoNext);
+      document.getElementById("chk-autolive").checked = !!(STATE.settings && STATE.settings.autoLive);
+      const tgt = document.getElementById("inp-target");
+      if (STATE.settings && STATE.settings.marginPct != null && document.activeElement !== tgt) tgt.value = STATE.settings.marginPct;
+      renderSlots();
+      renderLessons();
+    }
+
+    function renderSlots() {
+      const box = document.getElementById("slots-box");
+      let html = "";
+      for (let i = 1; i <= 4; i++) {
+        const sl = (STATE.slots && STATE.slots[i]) || { slot: i, active: false, position: "" };
+        if (sl.active && sl.lesson) {
+          html += `
+            <div class="slot-card active">
+              <div class="slot-top">
+                <span style="color:#34d399">#${i} ${sl.position} (%${sl.lesson.progress})</span>
+                <button class="slot-close" onclick="closeSlot(${i})">✕</button>
+              </div>
+              <div class="slot-name" title="${sl.lesson.courseTitle} - ${sl.lesson.name}">${sl.lesson.name}</div>
+              <div style="color:var(--muted);font-size:10px;">${sl.elapsedMin} dk açık${sl.noGainMin >= 6 ? ` · <span style="color:#fbbf24">${sl.noGainMin} dk artış yok</span>` : ""}</div>
+            </div>`;
+        } else {
+          html += `
+            <div class="slot-card">
+              <div class="slot-top"><span>#${i} ${sl.position || ""}</span></div>
+              <div class="slot-name" style="color:var(--muted)">Boş Bölme</div>
+            </div>`;
+        }
+      }
+      box.innerHTML = html;
+    }
+
+    function lessonMeta(l) {
+      const cls = l.almsResult === "Tamamladı" ? "ok" : (l.almsResult === "Başarısız" ? "bad" : "wait");
+      const alms = `<span class="alms ${cls}">ALMS: ${l.almsResult || "-"}</span>`;
+      let out = `${l.completionTypeLabel} · Canlı: %${l.liveProgress} · Tekrar: %${l.replayProgress}<br>`;
+      if (l.phase === "upcoming") {
+        return out + `<span style="color:#93c5fd">Henüz yapılmadı · ${l.scheduleText}. "Canlı ders oto-giriş" açıksa ders saatinde kendiliğinden girilir.</span>`;
+      }
+      if (l.phase === "live") {
+        out += `<span style="color:#fca5a5">Ders şu an canlı (${l.scheduleText})</span><br>`;
+      }
+      if (l.isPctType) {
+        out += `Sayılan %${l.progress} (yüksek olan) · Ders kriteri %${l.completionCriteria} · ${alms}`;
+        if (l.replayNeeded > 0) {
+          out += `<br><span style="color:#fbbf24">Tekrar izleme %${l.replayProgress} → %${l.target} olmalı (kalan %${l.replayNeeded})</span>`;
+        } else if (!l.isCompleted && !l.canReplayBoost) {
+          out += `<br><span style="color:#f87171">Tekrar izleme bu derste sayılmıyor</span>`;
+        }
+      } else {
+        out += `Yüzde aranmıyor, katılım yeterli · ${alms}`;
+      }
+      return out;
+    }
+
+    function renderLessons() {
+      const flt = document.getElementById("flt-status").value;
+      const q = document.getElementById("flt-q").value.trim().toLowerCase();
+      const list = (STATE.lessons || []).filter(l => {
+        if (flt === "todo" && l.isCompleted) return false;
+        if (flt === "done" && !l.isCompleted) return false;
+        if (q && !(l.name.toLowerCase().includes(q) || l.courseTitle.toLowerCase().includes(q))) return false;
+        return true;
+      });
+
+      const groups = {};
+      for (const l of list) {
+        if (!groups[l.courseTitle]) groups[l.courseTitle] = [];
+        groups[l.courseTitle].push(l);
+      }
+
+      // Hangi ders hangi bolmede acik
+      const openIn = {};
+      for (const [k, sl] of Object.entries(STATE.slots || {})) {
+        if (sl && sl.active && sl.lesson) openIn[sl.lesson.activityId] = Number(k);
+      }
+      const slotBtn = (n, l, disabled) => {
+        const here = openIn[l.activityId] === n;
+        return `<button ${disabled} class="${here ? "here" : ""}" title="${here ? "Bu ders şu an bu bölmede açık" : ""}" onclick="openInSlot(${n}, '${l.activityId}')">${here ? "▶ " : ""}Bölme ${n}</button>`;
+      };
+
+      const container = document.getElementById("lesson-list");
+      let html = "";
+      for (const [course, items] of Object.entries(groups)) {
+        html += `<div class="course-group"><h3>📚 ${course} (${items.length})</h3>`;
+        for (const l of items) {
+          const badge = l.phase === "upcoming"
+            ? `<span class="badge lock" style="background:rgba(59,130,246,0.2);color:#93c5fd">📅 ${l.scheduleText}</span>`
+            : l.phase === "live"
+            ? `<span class="badge lock">🔴 Şu an canlı</span>`
+            : l.isCompleted
+            ? `<span class="badge ok">Tamamlandı %${l.progress}</span>`
+            : (l.canReplayBoost
+                ? `<span class="badge wait">%${l.progress} / Hedef %${l.target ?? l.completionCriteria}</span>`
+                : `<span class="badge lock">${l.virtualClassRemoteId ? l.completionTypeLabel : "Kayıt Yok"}</span>`);
+          const disabled = (l.virtualClassRemoteId && l.phase !== "upcoming") ? "" : "disabled";
+          html += `
+            <div class="lesson-item ${l.isCompleted ? 'done' : 'todo'}">
+              <div class="lesson-title">
+                <span>${l.name}</span>
+                ${badge}
+              </div>
+              <div class="meta">${lessonMeta(l)}</div>
+              <div class="bar-wrap">
+                <div class="bar-fill ${l.isCompleted ? 'ok' : ''}" style="width:${Math.min(100, l.progress)}%"></div>
+              </div>
+              <div class="slot-btns">
+                ${[1, 2, 3, 4].map(n => slotBtn(n, l, disabled)).join("")}
+              </div>
+            </div>`;
+        }
+        html += `</div>`;
+      }
+      container.innerHTML = html || `<div style="color:var(--muted);text-align:center;padding:24px;">Filtreye uygun ders bulunamadı.</div>`;
+    }
+
+    async function openInSlot(slot, activityId) {
+      try {
+        setToast(`Bölme ${slot} için Perculus oturumu açılıyor...`);
+        const res = await api("/api/open", "POST", { slot, activityId });
+        STATE.slots = res.slots;
+        renderSlots();
+        renderLessons();
+        setToast(`Bölme ${slot} açıldı! Yüklenmesi 3-5 saniye sürer.`);
+      } catch (e) {
+        setToast("Açma hatası: " + e.message);
+      }
+    }
+
+    async function closeSlot(slot) {
+      try {
+        const res = await api("/api/close", "POST", { slot });
+        STATE.slots = res.slots;
+        renderSlots();
+        renderLessons();
+        setToast(slot === 0 ? "Tüm bölmeler kapatıldı." : `Bölme ${slot} kapatıldı.`);
+      } catch (e) {
+        setToast("Hata: " + e.message);
+      }
+    }
+
+    async function fillFour() {
+      try {
+        setToast("İlk 4 eksik ders boş bölmelere yerleştiriliyor...");
+        const res = await api("/api/fill", "POST", {});
+        STATE.slots = res.slots;
+        renderSlots();
+        renderLessons();
+        setToast(`${(res.opened || []).length} ders bölmelere açıldı.`);
+      } catch (e) {
+        setToast("Hata: " + e.message);
+      }
+    }
+
+    async function syncProgress() {
+      try {
+        setToast("Perculus izleme süreleri ALMSP'ye senkronize ediliyor...");
+        const res = await api("/api/sync", "POST", { onlyActive: false });
+        STATE.slots = res.slots;
+        STATE.lessons = res.lessons;
+        await loadState(false);
+        setToast(`Yüzdeler güncellendi (${res.syncedCount} ders sorgulandı).`);
+      } catch (e) {
+        setToast("Senkronizasyon hatası: " + e.message);
+      }
+    }
+
+    async function saveSettings() {
+      const autoNext = document.getElementById("chk-autonext").checked;
+      const autoLive = document.getElementById("chk-autolive").checked;
+      const marginPct = Number(document.getElementById("inp-target").value);
+      try {
+        const res = await api("/api/settings", "POST", { autoNext, autoLive, marginPct });
+        setToast(res.settings.marginPct > 0
+          ? `Ayarlar kaydedildi (hedef: ders kriteri + %${res.settings.marginPct}).`
+          : "Ayarlar kaydedildi (hedef: her dersin ALMS kriteri).");
+        await loadState(false);
+      } catch (e) {
+        setToast("Hata: " + e.message);
+      }
+    }
+
+    loadState(false);
+    setInterval(() => loadState(false), 30000);
+  </script>
+</body>
+</html>

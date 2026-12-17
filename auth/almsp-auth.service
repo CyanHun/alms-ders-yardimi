@@ -1,0 +1,18 @@
+[Unit]
+Description=ALMSP panel login service
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/almsp-auth/auth.py
+DynamicUser=yes
+StateDirectory=almsp-auth
+Environment=AUTH_PORT=8092
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

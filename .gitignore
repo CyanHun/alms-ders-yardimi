@@ -1,0 +1,25 @@
+# Gizli bilgiler: asla depoya girmez
+.env
+*.env
+!.env.example
+config/
+.htpasswd
+*.pem
+*.key
+*.crt
+ssl/
+
+# Calisma verisi
+profiles/
+logs/
+*.log
+shots/
+
+# Gercek nginx ayari (alan adi ve IP icerir); depoda sadece .example var
+nginx/*.conf
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/

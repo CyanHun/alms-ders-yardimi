@@ -1,0 +1,86 @@
+server {
+    listen 80;
+    server_name PANEL_ALAN_ADI;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /www/wwwroot/acme;
+    }
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name PANEL_ALAN_ADI;
+
+    ssl_certificate     /etc/letsencrypt/live/PANEL_ALAN_ADI/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/PANEL_ALAN_ADI/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    # Cerezle oturum: her istek giris servisine sorulur
+    auth_request /_auth;
+    error_page 401 = @login;
+
+    location = /_auth {
+        internal;
+        proxy_pass http://127.0.0.1:8092/_auth/check;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Cookie $http_cookie;
+    }
+
+    location @login {
+        if ($uri ~ ^/(api|websockify)) {
+            return 401;
+        }
+        return 302 /login?next=$uri;
+    }
+
+    location = /login {
+        auth_request off;
+        proxy_pass http://127.0.0.1:8092;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location = /logout {
+        auth_request off;
+        proxy_pass http://127.0.0.1:8092;
+        proxy_set_header Host $host;
+    }
+
+    location /novnc/ {
+        proxy_pass http://127.0.0.1:6081/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+
+    location /websockify {
+        proxy_pass http://127.0.0.1:6081/websockify;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $host;
+        proxy_read_timeout 86400s;
+        proxy_send_timeout 86400s;
+        proxy_buffering off;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8091;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_read_timeout 120s;
+    }
+}
+
+# IP ile dogrudan erisimi kapat
+server {
+    listen 80;
+    listen 443 ssl;
+    server_name SUNUCU_IP;
+    ssl_certificate     /opt/almsp-panel/ssl/panel.crt;
+    ssl_certificate_key /opt/almsp-panel/ssl/panel.key;
+    return 444;
+}
