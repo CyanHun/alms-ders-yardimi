@@ -31,6 +31,7 @@
     <a href="#bolmeler" data-view="bolmeler" class="nav">🖥️ Bölmeler <span class="pill" id="nav-slots"></span></a>
     <a href="#dersler" data-view="dersler" class="nav">📚 Dersler <span class="pill" id="nav-todo"></span></a>
     <a href="#materyaller" data-view="materyaller" class="nav">📁 Materyaller</a>
+    <div id="nav-modules"></div>
     <a href="#kayitlar" data-view="kayitlar" class="nav">📜 Kayıtlar</a>
     <a href="#ayarlar" data-view="ayarlar" class="nav">⚙️ Ayarlar</a>
     <a href="#hesap" data-view="hesap" class="nav">👤 Hesap</a>
@@ -44,6 +45,8 @@
   <main class="main">
     <div class="banner warn" id="demo-banner" hidden>DEMO modu: sahte verilerle çalışıyor, ALMS'ye bağlanılmıyor.</div>
     <div class="banner err" id="login-banner" hidden></div>
+    <div class="banner info" id="loading-banner" hidden>⏳ ALMS'ye bağlanılıyor, dersler yükleniyor…</div>
+    <div class="banner info" id="update-banner" hidden></div>
     <div class="toast" id="toast" hidden></div>
 
     <!-- OZET -->
@@ -138,6 +141,11 @@
       </div>
     </section>
 
+    <!-- MODUL SAYFASI -->
+    <section data-page="modul" hidden class="module-page">
+      <iframe id="module-frame" title="Modül"></iframe>
+    </section>
+
     <!-- KAYITLAR -->
     <section data-page="kayitlar" hidden>
       <header class="page-head"><h1>Kayıtlar</h1>
@@ -173,6 +181,25 @@
           <label for="s-margin"><b>Güvenlik payı</b> <small class="muted">ders kriterinin üstüne eklenen yüzde</small></label>
           <input type="number" id="s-margin" min="0" max="30" step="1" class="num"> <span>%</span>
         </div>
+      </div>
+      <div class="card">
+        <h2>Güncellemeler</h2>
+        <p><b id="u-version">–</b> <span class="muted" id="u-status"></span></p>
+        <div class="row">
+          <label for="u-mode"><b>Güncelleme</b></label>
+          <select id="u-mode">
+            <option value="otomatik">Otomatik (indir ve kur)</option>
+            <option value="bildir">Sadece haber ver</option>
+            <option value="kapali">Kapalı</option>
+          </select>
+          <button class="btn" id="u-check">Şimdi denetle</button>
+          <button class="btn primary" id="u-install" hidden>Şimdi güncelle</button>
+        </div>
+        <p class="muted small">Otomatik modda ders izlenirken güncelleme izlemeyi bozmaz: açık bölmeler ALMS'nin 5 dk 10 sn'lik sayım bloğu tamamlanınca kapatılır, sonra kurulur. İndirilen dosyanın SHA-256 parmak izi doğrulanmadan hiçbir şey kurulmaz.</p>
+        <details><summary class="muted small">Gelişmiş: güncelleme adresi</summary>
+          <div class="row"><input id="u-url" placeholder="https://.../latest.json (boş: GitHub sürümleri)" style="flex:1">
+            <button class="btn sm" id="u-url-save">Kaydet</button></div>
+        </details>
       </div>
     </section>
 

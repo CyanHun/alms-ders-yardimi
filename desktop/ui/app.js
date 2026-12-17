@@ -6,6 +6,8 @@ const TOKEN = (() => {
   return sessionStorage.getItem("t") || "";
 })();
 
+window.TOKEN = TOKEN; // modul sayfalari (ayni kaynak iframe) API'ye bununla erisir
+
 async function api(path, method = "GET", body = null) {
   const opts = { method, headers: { "X-App-Token": TOKEN } };
   if (body !== null) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
@@ -64,6 +66,7 @@ function render() {
   const err = S.account.error;
   $("#login-banner").hidden = !err; if (err) $("#login-banner").textContent = "ALMS'ye giriş yapılamadı: " + err;
   $("#app-ver").textContent = "Sürüm " + S.app.version;
+  $("#loading-banner").hidden = !(S.summary.scanning || (!S.summary.lastScanTs && !err));
   $("#who-name").textContent = S.account.fullName || S.account.username || "—";
   $("#who-no").textContent = S.account.studentNo || "";
   const slots = Object.values(S.slots), open = slots.filter((x) => x.active).length;
@@ -72,8 +75,15 @@ function render() {
   const dot = $("#run-dot"), txt = $("#run-text");
   dot.className = "dot " + (err ? "bad" : open ? "ok" : "warn");
   txt.textContent = err ? "ALMS hatası" : open ? `${open} ders izleniyor` : (S.settings.autoNext ? "Bekliyor" : "Otomatik kapalı");
+  renderModulesNav();
+  renderUpdateBanner();
   document.querySelectorAll(".nav").forEach((a) => a.classList.toggle("on", a.dataset.view === view));
-  document.querySelectorAll("[data-page]").forEach((p) => p.hidden = p.dataset.page !== view);
+  const page = view.startsWith("m-") ? "modul" : view;
+  document.querySelectorAll("[data-page]").forEach((p) => p.hidden = p.dataset.page !== page);
+  if (view.startsWith("m-")) {
+    const src = `/modules/${encodeURIComponent(view.slice(2))}/index.html`;
+    if (!$("#module-frame").src.endsWith(src)) $("#module-frame").src = src;
+  }
   // Ders listesinde bolme secilirken (acilir menu odakta) yeniden cizme: secim sifirlanmasin
   if (view === "dersler" && document.activeElement && document.activeElement.tagName === "SELECT") return;
   ({ ozet: renderOzet, bolmeler: renderSlots, dersler: renderLessons, ayarlar: renderSettings, hesap: renderAccount,
@@ -163,7 +173,38 @@ function renderLessons() {
 }
 
 // ---------------------------------------------------------------- ayarlar ve hesap
+let modsKey = "";
+function renderModulesNav() {
+  const mods = S.modules || [], key = JSON.stringify(mods);
+  if (key === modsKey) return;
+  modsKey = key;
+  $("#nav-modules").innerHTML = mods.map((m) => `<a href="#m-${esc(m.id)}" data-view="m-${esc(m.id)}" class="nav">${esc(m.icon)} ${esc(m.title)}</a>`).join("");
+}
+
+function renderUpdateBanner() {
+  const u = S.update || {}, b = $("#update-banner");
+  let html = "";
+  if (u.status === "installing") html = "⬆️ Güncelleme kuruluyor; uygulama kapanıp yeni sürümle açılacak.";
+  else if (u.draining) html = "⬆️ Güncelleme hazırlanıyor: açık bölmeler ALMS'nin sayım bloğu tamamlandıkça kapatılıyor (en fazla ~5 dk).";
+  else if ((u.status === "available" || u.status === "ready") && u.mode !== "otomatik")
+    html = `⬆️ Yeni sürüm hazır: ${esc(u.latest)} (şu an ${esc(u.current)}) <button class="btn sm primary" id="u-install-banner">Güncelle</button>`;
+  b.hidden = !html; if (html && b.innerHTML !== html) b.innerHTML = html;
+}
+
+function renderUpdateCard() {
+  const u = S.update || {};
+  $("#u-version").textContent = "Sürüm " + (u.current || S.app.version);
+  const text = { checking: "denetleniyor…", uptodate: "güncel", available: `yeni sürüm var: ${u.latest}`,
+    downloading: `indiriliyor %${u.progress || 0}`, ready: `yeni sürüm indirildi: ${u.latest}`, installing: "kuruluyor…",
+    error: "hata: " + (u.error || ""), idle: "" }[u.status] || "";
+  $("#u-status").textContent = text + (u.checkedAt ? ` · son denetim ${new Date(u.checkedAt * 1000).toLocaleTimeString("tr-TR")}` : "");
+  $("#u-install").hidden = !(u.status === "available" || u.status === "ready");
+  if (document.activeElement !== $("#u-mode")) $("#u-mode").value = S.settings.updateMode || "otomatik";
+  if (document.activeElement !== $("#u-url")) $("#u-url").value = S.settings.updateUrl || "";
+}
+
 function renderSettings() {
+  renderUpdateCard();
   const st = S.settings, sys = S.system, sl = $("#s-slots");
   if (document.activeElement !== sl) { sl.max = st.maxSlots; sl.value = st.slotCount; }
   $("#s-slots-val").textContent = sl.value;
@@ -416,6 +457,14 @@ document.addEventListener("click", async (ev) => {
     else if (t.id === "m-preset-app") { await saveSettings({ downloadDir: S.settings.folderPresets.app }); loadMaterials(); }
     else if (t.id === "m-preset-win") { await saveSettings({ downloadDir: S.settings.folderPresets.windows }); loadMaterials(); }
     else if (t.id === "d-clear") { await api("/api/downloads/clear", "POST", {}); loadDownloads(); }
+    else if (t.id === "u-check") { toast("Güncelleme denetleniyor…"); const r = await api("/api/update/check", "POST", {}); toast(r.available ? `Yeni sürüm var: ${r.latest}` : (r.status === "error" ? "Denetlenemedi: " + r.error : "Uygulama güncel.")); }
+    else if (t.id === "u-install" || t.id === "u-install-banner") {
+      const unsaved = Object.values(S.slots).reduce((a, s) => a + ((s.player || {}).unsavedSeconds || 0), 0);
+      if (await confirmBox(`Güncelleme indirilip kurulsun mu? Uygulama kapanıp yeni sürümle açılacak.${unsaved > 30 ? ` Açık bölmelerde ALMS'nin henüz saymadığı ${dur(unsaved)} kaybolacak (beklemek istersen "Otomatik" modu bölmeleri sayım bloğu sonunda kapatır).` : ""}`, "Güncelle", false)) {
+        await api("/api/update/install", "POST", {}); toast("Güncelleme hazırlanıyor…");
+      }
+    }
+    else if (t.id === "u-url-save") await saveSettings({ updateUrl: $("#u-url").value.trim() });
     else if (t.id === "logout-btn") {
       if (await confirmBox("Çıkış yapılsın mı? Açık dersler kapanır ve şifren bu bilgisayardaki Windows kasasından silinir.", "Çıkış yap")) {
         await api("/api/logout", "POST", {}); toast("Çıkış yapıldı.");
@@ -436,6 +485,7 @@ $("#s-autolive").addEventListener("change", (e) => saveSettings({ autoLive: e.ta
 $("#s-show").addEventListener("change", (e) => saveSettings({ showWindows: e.target.checked }));
 $("#s-margin").addEventListener("change", (e) => saveSettings({ marginPct: +e.target.value }));
 $("#log-level").addEventListener("change", loadLogs);
+$("#u-mode").addEventListener("change", (e) => saveSettings({ updateMode: e.target.value }));
 
 route();
 load();

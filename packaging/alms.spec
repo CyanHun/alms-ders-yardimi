@@ -19,6 +19,10 @@ hidden = []
 hidden += collect_submodules("keyring.backends")   # Windows Kimlik Bilgisi Yoneticisi (WinVault)
 hidden += collect_submodules("webview.platforms")  # WebView2 (edgechromium)
 hidden += ["clr", "pythonnet"]
+hidden += collect_submodules("desktop.modules")    # moduller (or. GSB Pulse)
+for _base, _dirs, _files in os.walk(os.path.join(ROOT, "desktop", "modules")):
+    if os.path.basename(_base) == "ui":             # modul sayfalari
+        datas.append((_base, os.path.relpath(_base, ROOT)))
 
 a = Analysis(
     [os.path.join(ROOT, "packaging", "launcher.py")],

@@ -89,19 +89,32 @@ class Engine:
         self.live_check_ok = False                # son canli ders sorgusu basarili mi
         self.lock = asyncio.Lock()
         self._task: Optional[asyncio.Task] = None
+        self.scanning = False  # ilk tarama suruyor mu (arayuz "yukleniyor" gostersin)
 
     # ------------------------------------------------------------------ yasam dongusu
-    async def start(self, run_loop: bool = True) -> None:
+    async def start(self, run_loop: bool = True, scan_in_background: bool = False) -> None:
+        """Motoru baslatir. scan_in_background: ilk ALMS girisi/taramasi beklenmez (masaustu: pencere hemen acilir)."""
         log.info("=" * 60)
         log.info(f"Motor basliyor | hesap {self.client.username or '-'} | {len(self.slot_ids)} bolme | "
                  f"ayarlar {self.settings_public()}")
         await self.client.start()
+        if scan_in_background:
+            self._first_scan = asyncio.create_task(self._initial_scan())
+        else:
+            await self._initial_scan()
+        if run_loop:
+            self._task = asyncio.create_task(self.run())
+
+    async def _initial_scan(self) -> None:
+        if not (self.client.username and self.client.password):
+            return
+        self.scanning = True
         try:
             await self.scan()
         except Exception as e:
             log.warning(f"Ilk ders taramasi hatasi: {e}")
-        if run_loop:
-            self._task = asyncio.create_task(self.run())
+        finally:
+            self.scanning = False
 
     async def stop(self) -> None:
         if self._task:
@@ -551,7 +564,8 @@ class Engine:
     def state(self, scan_error: Optional[str] = None) -> Dict[str, Any]:
         return {
             "summary": {**summary(self.cached_lessons), "lastScanTs": self.last_scan_ts,
-                        "lastSyncTs": self.last_sync_ts, "courseCount": len(self.courses)},
+                        "lastSyncTs": self.last_sync_ts, "courseCount": len(self.courses),
+                        "scanning": self.scanning},
             "settings": self.settings_public(),
             "slots": self.slots_public(),
             "lessons": self.cached_lessons,

@@ -50,6 +50,8 @@ input.num { width: 70px; }
 .page-head .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 .banner { padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; }
 .banner.warn { background: #3a2c10; border: 1px solid #6b5220; color: #ffe2a8; }
+.banner.info { background: #142240; border: 1px solid #2c4680; color: #cfe0ff; }
+.banner.info .btn { margin-left: 10px; }
 .banner.err { background: #3a1820; border: 1px solid #6b2833; color: #ffc2c7; }
 .toast { position: fixed; right: 20px; bottom: 20px; background: #1c2848; border: 1px solid #34467a; padding: 10px 14px; border-radius: 10px; z-index: 30; max-width: 420px; }
 
@@ -147,6 +149,10 @@ code.path { background: #0c121d; border: 1px solid var(--line); border-radius: 8
 .job { display: grid; grid-template-columns: minmax(0, 1fr) 160px auto; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid #1b2337; }
 .job .n { min-width: 0; } .job .n b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .job .n small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.module-page { max-width: none !important; height: calc(100vh - 64px); }
+.module-page iframe { width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+details summary { cursor: pointer; margin-top: 6px; }
 
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; } .side { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); }

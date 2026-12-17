@@ -63,7 +63,15 @@ def app_folder() -> str:
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def is_installed() -> bool:
+    """Kurulum programiyla kurulmus mu (kurulum.json uygulama klasorunde)?"""
+    return os.path.exists(os.path.join(app_folder(), "kurulum.json"))
+
+
 def default_download_dir() -> str:
+    """Tasinabilir surumde uygulamanin yaninda; kurulu surumde (gizli klasorde oldugu icin) Belgeler'de."""
+    if is_installed():
+        return os.path.join(os.path.expanduser("~"), "Documents", "ALMS Ders İzleme", "İndirilenler")
     return os.path.join(app_folder(), "İndirilenler")
 
 

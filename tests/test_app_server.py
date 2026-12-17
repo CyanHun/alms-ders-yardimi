@@ -1,5 +1,6 @@
 """Yerel API sunucusu: anahtar ve Host korumasi, demo ile uctan uca."""
 import asyncio
+import os
 
 import aiohttp
 
@@ -90,4 +91,38 @@ def test_tum_derslerin_materyalleri_ve_toplu_indirme(tmp_path):
                 break
         assert c == {"done": 11}
         assert (tmp_path / "indir" / "Matematik - I" / "2. Hafta" / "Cozumler.pdf").exists()
+    run(_with_server(tmp_path, fn))
+
+
+def test_modul_yukleme_ve_api_korumasi(tmp_path, monkeypatch):
+    import shutil
+    import desktop.modules as mods
+    pkgdir = tmp_path / "modpkgs"
+    shutil.copytree(os.path.join(os.path.dirname(mods.__file__), "_ornek"), pkgdir / "ornekmod")
+    monkeypatch.setattr(mods, "__path__", [str(pkgdir)])
+    monkeypatch.setattr(mods, "__name__", "desktop.modules")
+    import sys as _sys
+    _sys.path.insert(0, str(tmp_path))
+
+    async def fn(srv, base, http):
+        h = {"X-App-Token": srv.token}
+        async with http.get(base + "/api/modules", headers=h) as r:
+            m = (await r.json())["modules"]
+        assert m == [{"id": "ornek", "title": "Örnek Modül", "icon": "🧩"}]
+        async with http.get(base + "/api/m/ornek/durum") as r:
+            assert r.status == 401  # anahtarsiz
+        async with http.post(base + "/api/m/ornek/arttir", headers=h) as r:
+            assert (await r.json())["sayac"] == 1
+        async with http.get(base + "/modules/ornek/index.html") as r:
+            assert r.status == 200 and "Örnek Modül" in await r.text()
+    try:
+        run(_with_server(tmp_path, fn))
+    finally:
+        _sys.path.remove(str(tmp_path))
+
+
+def test_sablon_modul_yuklenmez(tmp_path):
+    async def fn(srv, base, http):
+        async with http.get(base + "/api/modules", headers={"X-App-Token": srv.token}) as r:
+            assert (await r.json())["modules"] == []
     run(_with_server(tmp_path, fn))

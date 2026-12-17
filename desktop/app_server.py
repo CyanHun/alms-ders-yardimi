@@ -30,10 +30,13 @@ from almscore.materials import build_materials, week_map
 from . import resources
 from .downloader import DownloadManager, default_download_dir, open_in_explorer, windows_downloads_dir
 from .secure_storage import SecureStorage
+from .updater import CHECK_EVERY_S, Updater
 
 log = logging.getLogger("almscore.app")
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.6.0"
+# Guncellemeden once acik bolmeler, ALMS'nin sayim blogunu tamamladiginda (kaybolacak sure bu kadar sn'den az) kapatilir
+DRAIN_MAX_UNSAVED_S = 30
 
 
 def setup_logging(log_dir: str) -> None:
@@ -88,6 +91,13 @@ class AppServer:
                                                                  "splitWeeks": self.split_weeks})
         self._materials: Dict[str, Dict[str, Any]] = {}  # classId -> {"ts", "items"}
         self.folder_picker = None  # pencere modunda app.py ayarlar: () -> Optional[str]
+        self.update_mode = st.get("updateMode", "otomatik")  # otomatik | bildir | kapali
+        self.update_url = st.get("updateUrl", "")
+        self.updater = Updater(APP_VERSION, storage.folder,
+                               lambda: {"updateMode": self.update_mode, "updateUrl": self.update_url})
+        self.request_quit = None  # app.py ayarlar: uygulamayi kapatir (guncelleme kurulurken)
+        self.draining = False     # guncelleme icin bolmeler bosaltiliyor
+        self._bg: List[asyncio.Task] = []
         if hasattr(engine.player, "headless"):
             engine.player.headless = not self.show_windows
 
@@ -113,6 +123,12 @@ class AppServer:
         r.add_post("/api/downloads/clear", self.downloads_clear)
         r.add_post("/api/open-folder", self.open_folder)
         r.add_post("/api/pick-folder", self.pick_folder)
+        r.add_get("/api/update", self.update_state)
+        r.add_post("/api/update/check", self.update_check)
+        r.add_post("/api/update/install", self.update_install)
+        r.add_get("/api/modules", self.modules_list)
+        from . import modules as mods
+        mods.load_all(app, self)
         return app
 
     async def start(self, port: int = 0) -> str:
@@ -122,6 +138,9 @@ class AppServer:
         await site.start()
         self.port = site._server.sockets[0].getsockname()[1]
         log.info(f"Uygulama sunucusu: 127.0.0.1:{self.port}{' (DEMO)' if self.demo else ''}")
+        if not self.demo:
+            self.updater.cleanup_old()
+            self._bg.append(asyncio.create_task(self._update_loop()))
         return self.url
 
     @property
@@ -129,6 +148,8 @@ class AppServer:
         return f"http://127.0.0.1:{self.port}/#t={self.token}"
 
     async def stop(self) -> None:
+        for t in self._bg:
+            t.cancel()
         await self.downloads.stop()
         if self.runner:
             await self.runner.cleanup()
@@ -173,6 +194,8 @@ class AppServer:
         st["app"] = {"version": APP_VERSION, "demo": self.demo, "loggedIn": bool(eng.client.username and
                                                                                     eng.client.password)}
         st["system"] = resources.suggest_for_this_pc(eng.player.max_slots)
+        st["update"] = {**self.updater.public(), "draining": self.draining}
+        st["modules"] = self.modules_public()
         return web.json_response(st)
 
     async def login(self, request: web.Request):
@@ -223,7 +246,8 @@ class AppServer:
 
     def _extra_settings(self) -> Dict[str, Any]:
         return {"showWindows": self.show_windows, "downloadDir": self.download_dir, "splitWeeks": self.split_weeks,
-                "includeAssignments": self.include_assignments,
+                "includeAssignments": self.include_assignments, "updateMode": self.update_mode,
+                "updateUrl": self.update_url,
                 "folderPresets": {"app": default_download_dir(), "windows": windows_downloads_dir()},
                 "canPickFolder": self.folder_picker is not None}
 
@@ -240,6 +264,16 @@ class AppServer:
         if "includeAssignments" in body:
             self.include_assignments = bool(body.pop("includeAssignments"))
             self._materials.clear()
+        if "updateMode" in body:
+            mode = str(body.pop("updateMode"))
+            if mode not in ("otomatik", "bildir", "kapali"):
+                raise ValueError("Güncelleme modu: otomatik, bildir ya da kapali.")
+            self.update_mode = mode
+        if "updateUrl" in body:
+            u = str(body.pop("updateUrl") or "").strip()
+            if u and not u.startswith("https://"):
+                raise ValueError("Güncelleme adresi https:// ile başlamalı.")
+            self.update_url = u
         if "showWindows" in body:
             self.show_windows = bool(body.pop("showWindows"))
             player = self.engine.player
@@ -251,10 +285,87 @@ class AppServer:
                     await player.shutdown()  # sonraki derste yeni ayarla acilir
         settings = await self.engine.update_settings(body)
         extra = self._extra_settings()
-        keep = {k: extra[k] for k in ("showWindows", "downloadDir", "splitWeeks", "includeAssignments")}
+        keep = {k: extra[k] for k in ("showWindows", "downloadDir", "splitWeeks", "includeAssignments",
+                                      "updateMode", "updateUrl")}
         all_settings = {**self.storage.load_settings(), **keep}
         self.storage.save_settings({k: v for k, v in all_settings.items() if k != "maxSlots"})
         return web.json_response({"ok": True, "settings": {**settings, **extra}, "note": note})
+
+    # ------------------------------------------------------------------ guncelleme
+    async def _update_loop(self) -> None:
+        await asyncio.sleep(60)  # acilisi yavaslatmasin
+        while True:
+            try:
+                if self.update_mode != "kapali" and not self.draining:
+                    info = await self.updater.check()
+                    if info and self.update_mode == "otomatik":
+                        path = await self.updater.download()
+                        if path:
+                            await self._drain_and_install(path)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.warning(f"Guncelleme dongusu: {e}")
+            await asyncio.sleep(CHECK_EVERY_S)
+
+    async def _drain_and_install(self, path: str, max_wait_s: float = 400) -> None:
+        """Yeni ders acmayi durdurur; her bolmeyi ALMS blogunu tamamladiginda kapatir; hepsi kapaninca kurar."""
+        self.draining = True
+        saved_auto_next = self.engine.auto_next
+        self.engine.auto_next = False  # gecici, kaydedilmez
+        log.info("Guncelleme icin bolmeler, sayim bloklari tamamlandikca kapatilacak")
+        t0 = time.time()
+        state_fn = getattr(self.engine.player, "state", None)
+        try:
+            while True:
+                active = [s for s, i in self.engine.slots_public().items() if i["active"]]
+                if not active:
+                    break
+                for s in active:
+                    st = (await state_fn(s)) if state_fn else {}
+                    if (st.get("unsavedSeconds") or 0) < DRAIN_MAX_UNSAVED_S or time.time() - t0 > max_wait_s:
+                        await self.engine.close_slot(s)
+                await asyncio.sleep(5)
+            await self._install(path)
+        except Exception:
+            self.engine.auto_next = saved_auto_next
+            self.draining = False
+            raise
+
+    async def _install(self, path: str) -> None:
+        await asyncio.get_running_loop().run_in_executor(None, self.updater.launch_installer, path)
+        await asyncio.sleep(1)
+        if self.request_quit:
+            self.request_quit()
+
+    async def update_state(self, request: web.Request):
+        return web.json_response({"ok": True, **self.updater.public(), "draining": self.draining})
+
+    async def update_check(self, request: web.Request):
+        info = await self.updater.check()
+        return web.json_response({"ok": True, "available": bool(info), **self.updater.public()})
+
+    async def update_install(self, request: web.Request):
+        """Kullanici 'Simdi guncelle' dedi: indir (gerekirse), bolmeleri hemen kapat, kur."""
+        if self.demo:
+            raise ValueError("Demo modunda güncelleme kurulmaz.")
+        path = self.updater.ready_path or self.updater.pending_ready()
+        if not path:
+            if not getattr(self.updater, "_info", None):
+                await self.updater.check()
+            path = await self.updater.download()
+        if not path:
+            raise ValueError(self.updater.state.get("error") or "Kurulacak güncelleme yok.")
+        asyncio.create_task(self._drain_and_install(path, max_wait_s=0))
+        return web.json_response({"ok": True})
+
+    # ------------------------------------------------------------------ moduller
+    def modules_public(self) -> List[Dict[str, Any]]:
+        from . import modules as mods
+        return [{"id": m.id, "title": m.title, "icon": m.icon} for m in mods.loaded()]
+
+    async def modules_list(self, request: web.Request):
+        return web.json_response({"ok": True, "modules": self.modules_public()})
 
     # ------------------------------------------------------------------ materyaller
     def _course(self, class_id: str) -> Dict[str, str]:

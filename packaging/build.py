@@ -4,6 +4,8 @@ Kullanim:  python packaging/build.py [--cikti C:\\yol]
 Not: Windows'un 260 karakter yol siniri yuzunden cikti klasoru kisa bir yolda olmali (varsayilan: C:\\alms-build).
 """
 import argparse
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -39,6 +41,14 @@ def write_version_info(ver: str) -> None:
   ]
 )
 """)
+
+
+def sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
 def main() -> None:
@@ -78,6 +88,20 @@ def main() -> None:
                 full = os.path.join(base, f)
                 z.write(full, os.path.join(NAME, os.path.relpath(full, app_dir)))
     print(f"Hazir: {zip_path} ({os.path.getsize(zip_path) / 1e6:.1f} MB)")
+
+    # Kurulum programi: zip'i icine gomer
+    payload_dir = os.path.join(out, "payload")
+    os.makedirs(payload_dir, exist_ok=True)
+    shutil.copy(zip_path, os.path.join(payload_dir, "payload.zip"))
+    json.dump({"version": ver}, open(os.path.join(payload_dir, "payload.json"), "w", encoding="utf-8"))
+    subprocess.check_call([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
+                           "--distpath", os.path.join(out, "dist2"), "--workpath", os.path.join(out, "work2"),
+                           os.path.join(HERE, "setup.spec")], env={**os.environ, "ALMS_PAYLOAD": payload_dir})
+    setup_exe = os.path.join(out, f"{NAME}-Kurulum-{ver}.exe")
+    shutil.copy(os.path.join(out, "dist2", f"{NAME}-Kurulum.exe"), setup_exe)
+    print(f"Hazir (kurulum): {setup_exe} ({os.path.getsize(setup_exe) / 1e6:.1f} MB)")
+    for f in (one_exe, zip_path, setup_exe):
+        print(f"SHA256 {os.path.basename(f)} {sha256(f)}")
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ import argparse
 import asyncio
 import logging
 import os
+import sys
 import threading
 import webbrowser
 
@@ -70,7 +71,8 @@ class Backend:
         asyncio.set_event_loop(self.loop)
         try:
             self.engine, self.server = build(self.demo)
-            self.loop.run_until_complete(self.engine.start())
+            # Pencere hemen acilsin: ALMS girisi ve ilk tarama arka planda
+            self.loop.run_until_complete(self.engine.start(scan_in_background=True))
             self.url = self.loop.run_until_complete(self.server.start(self.port))
         except Exception as e:  # pragma: no cover - baslangic hatasi kullaniciya gosterilir
             self.error = e
@@ -143,7 +145,16 @@ def main():
     ap.add_argument("--sunucu", action="store_true", help="geliştirici: pencere/tarayıcı açma, sadece adresi yaz")
     ap.add_argument("--tani", action="store_true", help="tanılama: tarayıcı ve şifre kasası kontrolü")
     ap.add_argument("--sessiz", action="store_true", help=argparse.SUPPRESS)  # tanilamada mesaj kutusu gosterme
+    ap.add_argument("--kaldir", action="store_true", help="uygulamayı bu bilgisayardan kaldır")
     args = ap.parse_args()
+    if args.kaldir:
+        from . import installer
+        from .downloader import app_folder
+        from .single_instance import message_box
+        if installer.app_running():
+            message_box("Önce ALMS Ders İzleme'yi kapatın, sonra yeniden deneyin.")
+            raise SystemExit(1)
+        raise SystemExit(installer.uninstall(app_folder(), silent=args.sessiz))
     if args.tani:
         if args.sessiz:
             import desktop.single_instance as si
@@ -156,6 +167,22 @@ def main():
     if lock is None:
         message_box("ALMS Ders İzleme zaten açık.\n\nGörev çubuğundaki pencereyi kullanın.")
         return
+
+    # Onceden indirilip dogrulanmis bir guncelleme varsa once onu kur (kurulum uygulamayi yeniden acar)
+    if not args.demo and getattr(sys, "frozen", False):
+        try:
+            from .app_server import APP_VERSION
+            from .updater import Updater
+            st = SecureStorage().load_settings()
+            if st.get("updateMode", "otomatik") != "kapali":
+                upd = Updater(APP_VERSION, default_folder(), lambda: st)
+                pending = upd.pending_ready()
+                if pending:
+                    lock.release()
+                    upd.launch_installer(pending)
+                    return
+        except Exception as e:  # guncelleme bozuksa uygulama yine acilsin
+            print(f"Bekleyen guncelleme kurulamadi: {e}")
 
     backend = Backend(args.demo, args.port)
     try:
@@ -183,11 +210,14 @@ def main():
                 res = window.create_file_dialog(getattr(webview, "FOLDER_DIALOG", 20), directory=current or "")
                 return res[0] if res else None
             backend.server.folder_picker = pick_folder
+            backend.server.request_quit = window.destroy  # guncelleme kurulurken uygulama kapanir
             webview.start()
         else:
+            quit_ev = threading.Event()
+            backend.server.request_quit = quit_ev.set
             webbrowser.open(url)
             print(f"Uygulama açık: {url.split('#')[0]}  (kapatmak için Ctrl+C)")
-            threading.Event().wait()
+            quit_ev.wait()
     except KeyboardInterrupt:
         pass
     finally:

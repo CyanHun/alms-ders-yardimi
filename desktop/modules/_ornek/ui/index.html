@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><link rel="stylesheet" href="/ui/app.css">
+<style>body{padding:24px}</style></head>
+<body>
+  <h1>Örnek Modül</h1>
+  <div class="card"><p id="durum">Yükleniyor…</p><button class="btn primary" id="b">Sayacı arttır</button></div>
+<script>
+  // Uygulamanin anahtari ust pencereden gelir (ayni kaynak). Modul API'si: /api/m/<id>/...
+  const api = (p, m = "GET") => fetch("/api/m/ornek" + p, { method: m, headers: { "X-App-Token": parent.TOKEN } }).then(r => r.json());
+  async function yenile() { const d = await api("/durum"); document.getElementById("durum").textContent = `Hesap: ${d.hesap} · sayaç: ${d.sayac}`; }
+  document.getElementById("b").onclick = async () => { await api("/arttir", "POST"); yenile(); };
+  yenile();
+</script>
+</body></html>
