@@ -1,5 +1,11 @@
 # Sürüm notları
 
+## v1.01.1 — 17.12.2026
+- Düzeltme: ALMS'nin "canlı derslerim" listesi yaklaşan dersleri de döndürüyor; panel ertesi günkü derse akşamdan
+  girip "girildi" diye işaretliyordu (ders saatinde yeniden girilmeyecekti). Artık listedeki derse sadece ders saati
+  geldiyse (2 dk erken) girilir.
+- Ham veri logundan imzalı/geçici linkler (avatar) çıkarıldı.
+
 ## v1.01 — 17.12.2026
 
 VDS'te çalışan ilk kararlı sürüm.

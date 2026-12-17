@@ -951,13 +951,20 @@ class AlmspManager:
                         live_list = None
                         log.error(f"Canli ders sorgusu hatasi: {e}")
                     if isinstance(live_list, list) and len(live_list) > 0:
+                        t_now = now_tr()
                         for lv in live_list:
                             aid = lv.get("activityId")
+                            # ALMS bu listede yaklasan dersleri de dondurur (17.12.2026): sadece ders saati gelmisse gir
+                            st_ts, en_ts = parse_tr(lv.get("actualStartTime")), parse_tr(lv.get("actualEndTime"))
+                            in_window = (not st_ts) or (st_ts - LIVE_EARLY_MIN * 60 <= t_now and (not en_ts or t_now <= en_ts))
                             if aid and aid not in self.live_seen_raw:
-                                # Ilk goruste ham veriyi kaydet (alanlari ogrenmek icin)
+                                # Ilk goruste ham veriyi kaydet. Imzali/gecici linkler yazilmaz.
                                 self.live_seen_raw.add(aid)
-                                log.info(f"Canli ders HAM VERI: {json.dumps(lv, ensure_ascii=False)[:3000]}")
+                                safe = {k: v for k, v in lv.items() if not any(x in k.lower() for x in ("avatar", "url", "path"))}
+                                log.info(f"Canli ders HAM VERI ({'ders saati' if in_window else 'yaklasan'}): {json.dumps(safe, ensure_ascii=False)[:3000]}")
                             if not aid or aid in self.joined_live_ids:
+                                continue
+                            if not in_window:
                                 continue
                             tries = self.live_attempts.get(aid, 0)
                             if tries >= 15:
