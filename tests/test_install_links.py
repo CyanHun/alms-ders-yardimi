@@ -1,9 +1,7 @@
 """Windows kısayol üretimi ve kurulum kısayol akışı testleri."""
 
 import ctypes
-import json
 import os
-import subprocess
 import sys
 import types
 from pathlib import Path
@@ -14,24 +12,33 @@ import pytest
 from desktop import installer
 
 
-def _read_shortcut(lnk: Path, out_json: Path) -> dict:
-    """Windows .lnk dosyasının özelliklerini UTF-8 JSON üzerinden okur."""
-    ps = (
-        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK);"
-        "$o=@{TargetPath=$s.TargetPath;WorkingDirectory=$s.WorkingDirectory;"
-        "Arguments=$s.Arguments;IconLocation=$s.IconLocation};"
-        "[System.IO.File]::WriteAllText($env:OUT,($o|ConvertTo-Json -Compress),"
-        "[System.Text.UTF8Encoding]::new($false))"
-    )
-    env = {**os.environ, "LNK": str(lnk), "OUT": str(out_json)}
-    subprocess.run(
-        ["powershell", "-NoProfile", "-Command", ps],
-        env=env,
-        check=True,
-        timeout=30,
-        creationflags=0x08000000,
-    )
-    return json.loads(out_json.read_text(encoding="utf-8"))
+def _read_shortcut(lnk: Path) -> dict:
+    """Read the persisted shortcut with Unicode Shell APIs on every Windows locale."""
+    from desktop.installer import _com, _guid, CLSID_SHELLLINK, IID_ISHELLLINKW, IID_IPERSISTFILE
+    from ctypes import byref, c_void_p, c_int, c_wchar_p, create_unicode_buffer
+    ole = ctypes.OleDLL("ole32")
+    ole.CoInitialize(None)
+    link, persist = c_void_p(), c_void_p()
+    try:
+        ole.CoCreateInstance(byref(_guid(CLSID_SHELLLINK)), None, 1,
+                             byref(_guid(IID_ISHELLLINKW)), byref(link))
+        _com(link, 0, [c_void_p, c_void_p], byref(_guid(IID_IPERSISTFILE)), byref(persist))
+        _com(persist, 5, [c_wchar_p, ctypes.c_ulong], str(lnk), 0)
+        buf = create_unicode_buffer(4096)
+        def read(index, types=(), *args):
+            buf.value = ""
+            _com(link, index, [c_wchar_p, c_int, *types], buf, len(buf), *args)
+            return buf.value
+        icon_index = c_int()
+        icon = read(16, [c_void_p], byref(icon_index))
+        return dict(TargetPath=read(3, [c_void_p, c_int], None, 4),
+                    WorkingDirectory=read(8), Arguments=read(10),
+                    IconLocation=f"{icon},{icon_index.value}")
+    finally:
+        for obj in (persist, link):
+            if obj.value:
+                _com(obj, 2, [], restype=ctypes.c_ulong)
+        ole.CoUninitialize()
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Gerçek .lnk üretimi Windows'a özeldir")
@@ -48,7 +55,6 @@ def test_make_shortcut_turkish_and_spaced_paths_create_and_recreate(tmp_path: Pa
     kisayol_klasoru = tmp_path / "Sahte Masaüstü Alanı"
     kisayol_klasoru.mkdir(parents=True)
     lnk = kisayol_klasoru / "Cyan Ders Yardımcısı.lnk"
-    cikti_json = tmp_path / "lnk_oku.json"
 
     installer.make_shortcut(
         str(lnk),
@@ -59,7 +65,7 @@ def test_make_shortcut_turkish_and_spaced_paths_create_and_recreate(tmp_path: Pa
 
     assert lnk.is_file()
     assert lnk.stat().st_size > 0
-    ilk = _read_shortcut(lnk, cikti_json)
+    ilk = _read_shortcut(lnk)
     assert os.path.normcase(ilk["TargetPath"]) == os.path.normcase(str(hedef_exe))
     assert os.path.normcase(ilk["WorkingDirectory"]) == os.path.normcase(str(calisma_dizini))
     assert ilk["Arguments"] == '--profil "Türkçe İsim"'
@@ -81,7 +87,7 @@ def test_make_shortcut_turkish_and_spaced_paths_create_and_recreate(tmp_path: Pa
     )
 
     assert lnk.is_file()
-    ikinci = _read_shortcut(lnk, cikti_json)
+    ikinci = _read_shortcut(lnk)
     assert os.path.normcase(ikinci["TargetPath"]) == os.path.normcase(str(yeni_exe))
     assert os.path.normcase(ikinci["WorkingDirectory"]) == os.path.normcase(str(yeni_wd))
     assert ikinci["Arguments"] == "--yeniden"

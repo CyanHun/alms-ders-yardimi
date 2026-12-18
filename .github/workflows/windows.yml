@@ -18,8 +18,8 @@ jobs:
         run: |
           $file = 'desktop/app_server.py'
           $src = Get-Content $file -Raw
-          if (!$src.Contains('APP_VERSION = "0.8.14"')) { throw 'Update release series' }
-          $src.Replace('APP_VERSION = "0.8.14"', 'APP_VERSION = "0.8.${{ github.run_number }}"') | Set-Content $file -Encoding utf8NoBOM
+          if (!$src.Contains('APP_VERSION = "0.8.15"')) { throw 'Update release series' }
+          $src.Replace('APP_VERSION = "0.8.15"', 'APP_VERSION = "0.8.${{ github.run_number }}"') | Set-Content $file -Encoding utf8NoBOM
       - run: python -m pytest tests -q
       - env:
           CYAN_SIGN_THUMBPRINT: ${{ vars.CYAN_SIGN_THUMBPRINT }}
