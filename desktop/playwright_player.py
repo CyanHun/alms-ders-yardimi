@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Tuple
 
 from almscore.engine import Player
+from .live_join import PROBE, confirm_join, deny_devices
 
 log = logging.getLogger("almscore.player")
 
@@ -106,9 +107,33 @@ class PlaywrightPlayer(Player):
         async with self._lifecycle:
             self._idle_since = None
             st = await self._open(slot, live)
-        await st.page.goto(url, wait_until="domcontentloaded", timeout=60000)
-        if self.slots.get(slot) is st:
-            st.tasks.append(asyncio.create_task(self._prepare(slot, st)))
+        try:
+            if live:
+                cdp = await st.context.new_cdp_session(st.page)
+                target = await cdp.send("Target.getTargetInfo")
+                await deny_devices(cdp.send, target["targetInfo"]["browserContextId"])
+                await cdp.detach()
+            await st.page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            if live:
+                async def probe(click):
+                    if st.page.is_closed() or self.slots.get(slot) is not st:
+                        raise RuntimeError("Canli pencere kapandi")
+                    for frame in st.page.frames:
+                        try:
+                            status = await frame.evaluate(PROBE, click)
+                        except Exception:
+                            continue  # navigation can replace a frame
+                        if status != "waiting":
+                            return status
+                    return "waiting"
+                await confirm_join(probe)
+                log.info(f"Bolme {slot}: canli oda dogrulandi, kamera ve mikrofon engelli")
+            elif self.slots.get(slot) is st:
+                st.tasks.append(asyncio.create_task(self._prepare(slot, st)))
+        except BaseException:
+            if self.slots.get(slot) is st:
+                await self.close(slot)
+            raise
 
     async def release_idle(self, now):
         if self.slots or self._closing or not self.browser or self._lifecycle.locked():
@@ -215,8 +240,6 @@ class PlaywrightPlayer(Player):
                         log.debug(f"Bolme {slot}: cerez bildirimi kabul edildi")
                 except Exception:
                     pass
-            if st.live:
-                continue  # canli derste oynat butonu yok; sayfa acik kalmasi yeterli
             try:
                 play = page.locator(PLAY_BUTTON).first
                 if not await play.count():

@@ -273,7 +273,11 @@ class Engine:
                  f"{lesson['courseTitle']} / {lesson['name']} (aid={activity_id})")
         url = await self.client.join_url(lesson)
         log.info(f"Bolme {slot}: link alindi ({safe_url(url)})")
-        await self.player.open(slot, url, live)
+        try:
+            await self.player.open(slot, url, live)
+        except Exception:
+            self.refresh_alive()
+            raise
         log.info(f"Bolme {slot}: oynatici acildi, tekrar %{lesson.get('replayProgress')}, "
                  f"canli %{lesson.get('liveProgress')}")
         now = time.time()
