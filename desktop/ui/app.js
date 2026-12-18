@@ -196,14 +196,101 @@ function renderLessons() {
 }
 
 let modsKey = "";
-const modIcon = (m) => m.iconUrl ? `<img class="nlogo" src="${esc(m.iconUrl)}" alt="">` : m.icon ? `<span class="nicon">${esc(m.icon)}</span>` : '<svg class="ic"><use href="#i-modul"/></svg>';
+const modIcon = (m) => m.iconUrl ? `<img class="nlogo" src="${esc(m.iconUrl)}" alt="">` : m.icon && !m.icon.includes(".") ? `<span class="nicon">${esc(m.icon)}</span>` : '<svg class="ic"><use href="#i-modul"/></svg>';
 const ini = (n) => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toLocaleUpperCase("tr");
+const rail = $("#nav-scroll");
+const coreLinks = Array.from(rail.children);
+let moving = null, suppressNav = false;
 function renderModulesNav() {
-  const mods = S.modules || [], key = JSON.stringify(mods);
-  if (key === modsKey) return;
+  const mods = (S.modules || []).filter(m=>m.sidebar!==false), order = S.settings.navOrder || [];
+  const key = JSON.stringify([mods,order]);
+  if (key === modsKey || moving) return;
   modsKey = key;
-  $("#nav-modules").innerHTML = mods.map((m) => `<a href="#m-${esc(m.id)}" data-view="m-${esc(m.id)}" class="nav mod" ${m.accent ? `style="--mc:${esc(m.accent)}"` : ""}>${modIcon(m)}${esc(m.title)}</a>`).join("");
+  const links = [...coreLinks];
+  for (const m of mods) {
+    const a = document.createElement("a");
+    a.className = "nav mod";
+    a.dataset.view = "m-" + m.id;
+    a.href = "#" + a.dataset.view;
+    a.style.setProperty("--mc", m.accent || "var(--accent)");
+    a.innerHTML = modIcon(m) + "<span class='nav-title'>" + esc(m.title) + "</span>";
+    links.push(a);
+  }
+  const rank = el => order.includes(el.dataset.view) ? order.indexOf(el.dataset.view) : order.length;
+  for (const a of links) {
+    a.draggable = false;
+    a.title = a.textContent.trim() + " · Sıralamak için basılı tut veya Alt + ↑ / ↓ kullan";
+  }
+  const pos = rail.scrollTop;
+  rail.replaceChildren(...links.sort((a,b) => rank(a)-rank(b)));
+  rail.scrollTop = pos;
 }
+async function saveNav(reset=false) {
+  const navOrder = reset ? [] : Array.from(rail.children, el=>el.dataset.view);
+  S.settings.navOrder = navOrder;
+  modsKey = "";
+  try {
+    await api("/api/settings","POST",{navOrder});
+    if (reset) renderModulesNav();
+  } catch(e) { toast("Sıra kaydedilemedi: "+e.message); await load(); }
+}
+$("#nav-reset").onclick=()=>saveNav(true);
+rail.addEventListener("keydown",e=>{
+  if(!e.altKey || !["ArrowUp","ArrowDown"].includes(e.key))return;
+  const a=e.target.closest(".nav");
+  if(!a)return;
+  e.preventDefault();
+  if(e.key==="ArrowUp")a.previousElementSibling?.before(a);
+  else a.nextElementSibling?.after(a);
+  a.focus();saveNav();
+});
+rail.addEventListener("click",e=>{
+  if(suppressNav){e.preventDefault();e.stopPropagation();}
+},true);
+rail.addEventListener("pointerdown",e=>{
+  const el=e.target.closest(".nav");
+  if(!el||e.button!==0||moving||!e.isPrimary)return;
+  const drag=moving={el,id:e.pointerId,y:e.clientY,start:e.clientY,active:false};
+  drag.timer=setTimeout(()=>{
+    drag.active=true;
+    rail.setPointerCapture(drag.id);
+    el.classList.add("sorting");
+    const tick=()=>{
+      if(moving!==drag)return;
+      const box=rail.getBoundingClientRect();
+      if(drag.y<box.top+28)rail.scrollTop-=7;
+      if(drag.y>box.bottom-28)rail.scrollTop+=7;
+      const y=Math.min(box.bottom-1,Math.max(box.top+1,drag.y));
+      const target=document.elementFromPoint(box.left+box.width/2,y)?.closest(".nav");
+      if(target && target!==el && target.parentNode===rail){
+        const r=target.getBoundingClientRect();
+        if(y<r.top+r.height/2)target.before(el);else target.after(el);
+      }
+      const bounds=el.getBoundingClientRect();
+      drag.shift=(drag.shift||0)+y-bounds.top-bounds.height/2;
+      el.style.transform="translateY("+drag.shift+"px)";
+      requestAnimationFrame(tick);
+    };
+    tick();
+  },260);
+});
+window.addEventListener("pointermove",e=>{
+  if(!moving||moving.id!==e.pointerId)return;
+  moving.y=e.clientY;
+  if(!moving.active&&Math.abs(moving.y-moving.start)>8)finishNav(e,true);
+});
+function finishNav(e,cancel){
+  if(!moving||e.pointerId!==moving.id)return;
+  const d=moving;
+  moving=null;clearTimeout(d.timer);
+  if(!d.active)return;
+  d.el.classList.remove("sorting");d.el.style.transform="";
+  suppressNav=true;setTimeout(()=>suppressNav=false,100);
+  if(cancel){modsKey="";renderModulesNav()}else saveNav();
+}
+window.addEventListener("pointerup",e=>finishNav(e,false));
+window.addEventListener("pointercancel",e=>finishNav(e,true));
+window.addEventListener("blur",()=>{if(moving)finishNav({pointerId:moving.id},true)});
 
 function renderUpdateBanner() {
   const u = S.update || {}, b = $("#update-banner");
@@ -556,8 +643,31 @@ const modChips = (m) => [
   m.builtin ? '<span class="chip blue">Dahili</span>' : '<span class="chip">Harici</span>',
   m.error ? '<span class="chip bad">Hata</span>' : !m.enabled ? '<span class="chip warn">Kapalı</span>' : m.restartNeeded ? '<span class="chip warn">Yeniden başlat</span>' : '<span class="chip ok">Çalışıyor</span>',
 ].join(" ");
+function storeAction(c) {
+  return c.status==="Kurulu"
+    ? `<button class="btn" data-installed="${esc(c.id)}">Kurulu ✓</button>`
+    : `<button class="btn primary" data-store="${esc(c.id)}">${esc(c.status)}</button>`;
+}
+function showcase(m) {
+  const shots = (m.screens||[]).map((url,i)=>`<button type="button" class="preview" data-shot="${i}" aria-label="Ekran görüntüsünü büyüt"><img alt="${esc(m.title)} önizlemesi" src="${esc(url)}"></button>`).join("");
+  const features = (m.features||[]).map(f=>`<li>${esc(f)}</li>`).join("");
+  return `${features?`<ul class="md-perms">${features}</ul>`:""}
+    ${shots?`<h3>Ekran görüntüleri</h3><div class="previews">${shots}</div><small class="muted">Önizlemeyi büyütmek için seç.</small>`:""}
+    ${m.source?`<p class="muted small">Kaynak kodu · <span class="repo-address">${esc(m.source)}</span></p>`:""}`;
+}
+function storeDetail(c) {
+  return `<button class="btn sm" id="store-back">‹ Mağazaya dön</button>
+    <div class="md-head store-head"><div class="mtile big">${modIcon(c)}</div>
+    <div><h2>${esc(c.title)}</h2><div class="sub">${esc(c.author)} · v${esc(c.version)} · ${esc(c.license)} <span class="chip ok">Resmî mağaza</span></div></div>
+    ${storeAction(c)}</div>
+    <p class="md-desc">${esc(c.description)}</p>${showcase(c)}
+    <h3>Beyan edilen izinler</h3><ul class="md-perms">${c.permissions.map(p=>`<li>${esc(p)}</li>`).join("")}</ul>
+    <div class="md-note">Bu sürümün dosyaları kurulumda denetlenir. Modül, Cyan ile aynı yetkilerle çalışır.</div>
+    <details><summary>Paket bilgileri</summary><p class="repo-address">${esc(c.id)} · ${Math.ceil(c.size/1024)} KB<br>SHA-256 · ${esc(c.sha)}</p></details>`;
+}
 function renderModules() {
   document.querySelectorAll("[data-modtab]").forEach((b) => b.classList.toggle("on", b.dataset.modtab === MD.tab));
+  $("#restart").classList.toggle("primary", MD.list.some(m=>m.restartNeeded));
   $("#mod-count").textContent = MD.list.length || "";
   const q = $("#mod-q").value.trim().toLocaleLowerCase("tr");
   let rows;
@@ -568,45 +678,49 @@ function renderModules() {
       <span class="chip">v${esc(m.version)}</span></button>`).join("") ||
       (MD.list.length ? '<span class="muted">Aramaya uyan modül yok.</span>' : '<span class="muted">Henüz modül kurulu değil. Sağ üstteki “Modül ekle” ile bir .zip paketi ekleyebilirsin.</span>');
   } else {
-    rows = '<button class="btn" id="refresh-store">Mağazayı yenile</button>';
+    rows = '<button class="btn" id="refresh-store">Mağazayı yenile</button><p class="fine">Mağazada incelenen sürümler yer alır. Kendi ZIP paketini sağ üstteki Modül ekle ile seçebilirsin.</p>';
   }
   if ($("#mod-rows").innerHTML !== rows) $("#mod-rows").innerHTML = rows;
   if (MD.tab === "kesfet") {
-    const html = MD.message ? esc(MD.message) : MD.catalog.filter(c =>
-      (c.title + " " + c.id + " " + (c.summary || "")).toLocaleLowerCase("tr").includes(q)).map(c =>
-      `<article class="cat-card">
-       <div class="mtile" aria-hidden="true">${c.id === "gsb-pulse" ? '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8Q12 0 22 8M5 12Q12 6 19 12M8 16Q12 12 16 16"/><circle cx="12" cy="19" r="1"/></svg>' : '<svg class="ic"><use href="#i-modul"/></svg>'}</div>
-       <div class="cat-info"><h3>${esc(c.title)} <span class="chip">v${esc(c.version)}</span></h3>
-       ${c.summary ? "<p>" + esc(c.summary) + "</p>" : ""}
-       <small class="muted">${esc(c.description)}</small></div>
-       <button class="btn primary" data-store="${esc(c.id)}" ${c.status === "Kurulu" ? "disabled" : ""}>${esc(c.status)}</button></article>`).join("") || "Uygun modül bulunamadı.";
-    if ($("#mod-detail").innerHTML !== html) $("#mod-detail").innerHTML = html;
+    const selected = MD.catalog.find(c=>c.id===MD.detail);
+    const found = MD.catalog.filter(c=>[c.title,c.id,c.summary,c.author].join(" ").toLocaleLowerCase("tr").includes(q));
+    const html = MD.message ? esc(MD.message) : selected ? storeDetail(selected) : found.map(c => `
+      <article class="cat-card">
+        <button class="cat-link" data-detail="${esc(c.id)}" aria-label="${esc(c.title)} ayrıntıları">
+          <span class="mtile">${modIcon(c)}</span>
+          <span class="cat-info"><strong>${esc(c.title)} <span class="chip">v${esc(c.version)}</span></strong>
+          <span>${esc(c.summary)}</span><small class="muted">${esc(c.author)} · ${Math.ceil(c.size/1024)} KB · Ayrıntılar ›</small></span>
+        </button>
+        ${storeAction(c)}
+      </article>`).join("") || "Uygun modül bulunamadı.";
+    if ($("#mod-detail")._rendered !== html) { $("#mod-detail").innerHTML = html; $("#mod-detail")._rendered=html; }
     return;
   }
   const m = MD.list.find((x) => x.id === MD.sel);
-  const detail = m ? `<div class="md-head"><div class="mtile big" ${m.accent ? `style="--mc:${esc(m.accent)}"` : ""}>${m.iconUrl ? `<img src="${esc(m.iconUrl)}" alt="">` : m.icon ? esc(m.icon) : modIcon(m)}</div>
+  const detail = m ? `<div class="md-head"><div class="mtile big" ${m.accent ? `style="--mc:${esc(m.accent)}"` : ""}>${modIcon(m)}</div>
       <div><h2>${esc(m.title)}</h2><div class="sub"><span>v${esc(m.version)}</span>${m.author ? `<span>${esc(m.author)}</span>` : ""}${modChips(m)}</div></div></div>
     <div class="md-acts">
       ${m.hasPage ? `<button class="btn primary" data-modopen="${esc(m.id)}" ${m.running ? "" : "disabled"}><svg class="ic"><use href="#i-play"/></svg>Aç</button>` : ""}
       <button class="btn" data-modtoggle="${esc(m.id)}" data-on="${m.enabled ? 0 : 1}">${m.enabled ? "Devre dışı bırak" : "Etkinleştir"}</button>
       ${m.builtin ? "" : `<button class="btn" data-revoke="${esc(m.id)}">İzni kaldır</button><button class="btn danger" data-modremove="${esc(m.id)}"><svg class="ic"><use href="#i-cop"/></svg>Sil</button>`}</div>
     <p class="md-desc">${esc(m.description || "Bu modül için açıklama yazılmamış.")}</p>
+    ${showcase(m)}
     <div class="md-tabs"><div><h3>Bilgiler</h3><dl class="md-kv">
         <dt>Kimlik</dt><dd>${esc(m.id)}</dd><dt>Sürüm</dt><dd>${esc(m.version)}</dd><dt>Yazar</dt><dd>${esc(m.author || "–")}</dd>
-        <dt>Kaynak</dt><dd>${m.builtin ? "Uygulamayla gelir" : "Sonradan eklendi"}</dd>
+        <dt>Kaynak</dt><dd>${m.builtin ? "Uygulamayla gelir" : m.official ? "Resmî paketle eşleşiyor" : "Harici ZIP · İncelenmedi"}</dd>
         <dt>API uçları</dt><dd>${m.apiCount}</dd><dt>Sayfa</dt><dd>${m.hasPage ? "Var (sol menüde görünür)" : "Yok"}</dd>
         ${m.license ? `<dt>Lisans</dt><dd>${esc(m.license)}</dd>` : ""}${m.credits ? `<dt>Kaynak</dt><dd>${esc(m.credits)}</dd>` : ""}
         <dt>Ayarlar</dt><dd>${m.hasSettings ? "Var (modül sayfasında Ayarlar sekmesi)" : "Yok"}</dd>
         ${m.homepage ? `<dt>Adres</dt><dd>${esc(m.homepage)}</dd>` : ""}<dt>Konum</dt><dd>${esc(m.path)}</dd></dl></div>
       <div><h3>İzinler</h3>${m.permissions.length ? `<ul class="md-perms">${m.permissions.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : '<span class="muted">Modül bir izin belirtmemiş.</span>'}</div></div>
     ${m.error ? `<div class="md-note">Modül yüklenemedi: ${esc(m.error)}</div>` : ""}
-    ${m.restartNeeded && !m.error ? '<div class="md-note">Değişikliğin etkinleşmesi için uygulamayı kapatıp yeniden aç.</div>' : ""}
+    ${m.restartNeeded && !m.error ? '<div class="md-note">Değişikliği uygulamak için sağ üstten Yeniden başlat’ı seç.</div>' : ""}
     <div class="md-note">Modüller uygulamayla aynı yetkiyle çalışır; ALMS oturumunu ve bilgisayarındaki dosyaları kullanabilir. Sadece güvendiğin kaynaklardan modül ekle.</div>`
     : `<div class="mods-empty"><div class="mtile big"><svg class="ic"><use href="#i-modul"/></svg></div><b>${MD.list.length ? "Bir modül seç" : "Modül yok"}</b>
        <span>${MD.list.length ? "Ayrıntılarını burada göreceksin." : "Modüller uygulamaya yeni bölümler ekler. “Modül ekle” ile .zip paketi yükle."}</span></div>`;
-  if ($("#mod-detail").innerHTML !== detail) $("#mod-detail").innerHTML = detail;
+  if ($("#mod-detail")._rendered !== detail) { $("#mod-detail").innerHTML = detail; $("#mod-detail")._rendered=detail; }
 }
-$("#mod-q").addEventListener("input", () => renderModules());
+$("#mod-q").addEventListener("input", () => { MD.detail=null; renderModules(); });
 $("#mod-file").addEventListener("change", async (ev) => {
   const file = ev.target.files[0]; ev.target.value = "";
   if (!file) return;
@@ -627,13 +741,14 @@ function reviewPackage(js) {
       <dt>İzinler</dt><dd>${m.permissions.length ? m.permissions.map(esc).join(", ") : "belirtilmemiş"}</dd></dl>
       ${js.warnings.map((w) => `<div class="md-note">${esc(w)}</div>`).join("")}
       <div class="md-note">Modül uygulamayla aynı yetkiyle çalışır: ALMS oturumunu ve bilgisayarındaki dosyaları kullanabilir. Sadece güvendiğin kişiden aldığın modülü kur.</div>`;
+    if (m.screens?.length) $("#md-body").insertAdjacentHTML("beforeend",showcase(m));
     const d = $("#mod-dialog");
     d.returnValue = "";
     d.onclose = async () => {
       if (d.returnValue !== "yes") return;
       try {
         await api("/api/modules/install", "POST", { token: js.token, allowCode: true, permissions: m.permissions });
-        toast("Modül kuruldu. Çalışması için uygulamayı kapatıp yeniden aç.", 6000);
+        toast("Modül kuruldu. Sağ üstten Yeniden başlat’ı seç.", 6000);
         MD.sel = m.id; MD.tab = "kurulu"; await loadModules();
       } catch (e) { toast("Kurulamadı: " + e.message); }
     };
@@ -763,6 +878,17 @@ document.addEventListener("click", async (ev) => {
         } catch (e) { notes.textContent = e.message; }
       }
     }
+    else if (t.dataset.detail || t.id==="store-back") {
+      MD.detail=t.dataset.detail||null;
+      renderModules();$("#mod-detail").scrollIntoView({block:"nearest"});return;
+    }
+    else if (t.dataset.installed) {
+      MD.tab="kurulu";MD.sel=t.dataset.installed;$("#mod-q").value="";await loadModules();return;
+    }
+    else if (t.dataset.shot!=null) {
+      $("#shot-image").src=t.querySelector("img").src;
+      $("#shot-dialog").showModal();return;
+    }
     else if (t.dataset.store) {
       if (MD.downloading) return;
       MD.downloading = true;
@@ -777,9 +903,17 @@ document.addEventListener("click", async (ev) => {
       await loadModules();
       toast("İzin kaldırıldı. Uygulamayı yeniden başlat.");
     }
-    else if (t.dataset.modtab === "kesfet" || t.id === "refresh-store") { MD.tab = "kesfet"; await refreshStore(); return; }
+    else if (t.dataset.modtab === "kesfet" || t.id === "refresh-store") { MD.tab = "kesfet"; MD.detail=null; await refreshStore(); return; }
     else if (t.dataset.modtab) { MD.tab = t.dataset.modtab; renderModules(); return; }
     else if (t.dataset.modsel) { MD.sel = t.dataset.modsel; renderModules(); return; }
+    else if (t.id === "restart") {
+      if (!await confirmBox("Cyan yeniden başlatılsın mı? Açık dersler kapatılır ve devam eden indirmeler kesilebilir. Kaydedilmemiş form değişiklikleri kaybolur.", "Yeniden başlat", false)) return;
+      t.disabled = true;
+      try {
+        await api("/api/restart", "POST", {});
+        toast("Cyan yeniden başlatılıyor…");
+      } catch (error) { t.disabled = false; throw error; }
+    }
     else if (t.id === "mod-add") { $("#mod-file").click(); return; }
     else if (t.dataset.mptab) { MP.tab = t.dataset.mptab; render(); return; }
     else if (t.id === "mp-save") await saveModuleSettings();

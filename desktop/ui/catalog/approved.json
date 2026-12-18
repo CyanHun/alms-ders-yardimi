@@ -1,0 +1,90 @@
+{
+  "cyan-takvim": {
+    "version": "1.0.0",
+    "author": "CyanHun",
+    "title": "Cyan Takvim",
+    "license": "MIT",
+    "description": "ALMS dersleri, sınavlar, ödevler ve 15 dakika önce hatırlatma.",
+    "permissions": [
+      "ALMS ders programını okur",
+      "Etkinlikleri bilgisayarda saklar ve Windows bildirimi gösterir"
+    ],
+    "accent": "#22d3ee",
+    "features": [
+      "ALMS programı ve elle eklediğin sınavlar tek ajandada.",
+      "Bugün, yaklaşan ve geçmiş etkinlikler arasında geçiş yap.",
+      "Cyan ve bildirimler açıkken 15 dakika önce hatırlatma al."
+    ],
+    "source": "https://github.com/CyanHun/alms-ders-yardimi/tree/main/moduller/cyan-takvim",
+    "previews": [
+      "cyan-takvim.png"
+    ],
+    "fingerprint": "f4f80e4e0dc99d996b50a3ccc421e38133c621156a8d249f4c35d6c7670b7711"
+  },
+  "notmatik": {
+    "version": "1.0.0",
+    "author": "CyanHun",
+    "title": "Notmatik",
+    "license": "MIT",
+    "description": "Vize ve finalden geçme notunu, gereken puanı ve kredi ağırlıklı ortalamayı hesapla.",
+    "permissions": [
+      "Ders ve notları bu bilgisayarda hesaba göre saklar"
+    ],
+    "accent": "#c4b5fd",
+    "features": [
+      "Vize ağırlığını, geçme puanını ve final barajını ayrı belirle.",
+      "Gereken en düşük tam sayı final notunu öğren.",
+      "Finali girilen derslerin kredi ağırlıklı ortalamasını 100 üzerinden gör."
+    ],
+    "source": "https://github.com/CyanHun/alms-ders-yardimi/tree/main/moduller/notmatik",
+    "previews": [
+      "notmatik.png"
+    ],
+    "fingerprint": "cf217078e61a6410072d25514c66a994d8f6181f28377e570bc726d7534b37a7"
+  },
+  "kyk-yemek": {
+    "version": "1.0.0",
+    "author": "CyanHun",
+    "title": "KYK Yemek",
+    "license": "MIT",
+    "description": "İl seçerek kahvaltı ve akşam menülerini gör. Kayıtlı günlere çevrimdışı eriş.",
+    "permissions": [
+      "Seçilen ilin menüsünü kykyemek.org üzerinden alır",
+      "İl tercihini ve menüleri yerel olarak saklar"
+    ],
+    "accent": "#fbbf24",
+    "features": [
+      "81 il arasından yurdunun bulunduğu ili seç.",
+      "Tarih değiştirerek kahvaltı ve akşam yemeğine göz at.",
+      "Son indirilen listeyi çevrimdışı görüntüle. Kaynak kykyemek.org, yurt duyuruları önceliklidir."
+    ],
+    "source": "https://github.com/CyanHun/alms-ders-yardimi/tree/main/moduller/kyk-yemek",
+    "previews": [
+      "kyk-yemek.png"
+    ],
+    "fingerprint": "19a8c9cbbd5799c5621bfce66ec386de84c635867b175b7c605d8faec3adff32"
+  },
+  "gsb-pulse": {
+    "version": "1.1.0",
+    "author": "Cyanhun",
+    "title": "GSB Pulse",
+    "license": "MIT",
+    "description": "KYK / GSB yurt Wi-Fi'ı (wifi.gsb.gov.tr) için tek tıkla bağlantı, canlı kota takibi, günlük bütçe, başka cihazı çıkarma ve arka planda otomatik yeniden bağlanma.",
+    "permissions": [
+      "wifi.gsb.gov.tr portalına bağlanır (başka hiçbir adrese istek göndermez)",
+      "T.C. kimlik no ve şifreni Windows Kimlik Bilgisi Yöneticisi'nde saklar",
+      "Kota geçmişini kendi klasörüne yazar"
+    ],
+    "accent": "#34d399",
+    "features": [
+      "Yurt ağına bağlan ve oturumu yönet.",
+      "Genel ve sosyal medya kotasını ayrı takip et.",
+      "Son yedi günlük ölçümleri CSV olarak indir."
+    ],
+    "source": "https://github.com/CyanHun/alms-ders-yardimi/tree/main/moduller/gsb-pulse",
+    "previews": [
+      "gsb-pulse.png"
+    ],
+    "fingerprint": "2caffd77b2dfa353bcb9d6d09e2d29da92f760178953a5955baaedfba84d247d"
+  }
+}

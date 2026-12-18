@@ -375,3 +375,52 @@ button.mrow { font: inherit; color: inherit; text-align: left; background: none;
 .mods > *, .mods-side > *, .mrow > div { min-width: 0; }
 .mods-side .seg { display: flex; }
 .mods-side .seg button { white-space: nowrap; }
+
+/* Keep the account controls outside the scrolling shortcuts. */
+.app { grid-template-columns:248px minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
+.side { min-height:0; min-width:0; overflow:hidden; flex-flow:column nowrap; }
+.side > .brand,.nav-bottom,.nav-heading { flex:none; }
+.nav-heading { display:flex; justify-content:space-between; align-items:center; padding-top:6px }
+.nav-reset { border:0; color:var(--muted); background:transparent; cursor:pointer; font-size:17px; }
+.nav-reset:hover {color:var(--accent)}
+#nav-scroll { min-height:0; flex:1; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent; padding:1px 6px 8px 10px; margin:0 -6px 0 -10px; overscroll-behavior:contain; }
+#nav-scroll .nav { margin-bottom:2px; user-select:none; -webkit-user-drag:none; }
+#nav-scroll .nav::after { content:"⠿"; margin-left:auto; opacity:0; color:var(--muted); cursor:grab; }
+#nav-scroll .nav:hover::after,#nav-scroll .nav.sorting::after { opacity:1 }
+#nav-scroll .nav.sorting { background:var(--surface-solid); box-shadow:0 4px 18px #0005; outline:1px solid var(--accent); z-index:3; pointer-events:none; transition:none; }
+.nav-title { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.nav .nlogo { pointer-events:none }
+.nav-bottom { flex-direction:column; border-top:1px solid var(--line); padding-top:10px }
+.cat-card { grid-template-columns:minmax(0,1fr) auto; }
+.cat-link { width:100%; cursor:pointer; border:0; background:none; color:inherit; display:grid; grid-template-columns:46px minmax(0,1fr); gap:14px; align-items:center; text-align:left; font:inherit; padding:0 }
+.cat-card:has(.cat-link:hover) { border-color:var(--accent) }
+.cat-info { display:grid; min-width:0; gap:6px; font-size:13px }
+.cat-info strong { font-size:16px }
+.cat-info .chip { margin-left:5px; vertical-align:middle }
+.store-head { margin:20px 0; flex-wrap:wrap }
+.store-head .btn { margin-left:auto }
+.repo-address { overflow-wrap:anywhere; user-select:text; }
+.previews { display:flex; gap:12px; overflow-x:auto; padding:4px 0 8px; }
+.preview { padding:0; border:1px solid var(--line-strong); border-radius:12px; cursor:zoom-in; overflow:hidden; background:#080f22; flex:0 0 min(100%,420px); }
+.preview img { width:100%; display:block; max-height:330px; object-fit:contain }
+.preview:hover {border-color:var(--accent)}
+#shot-dialog { max-width:94vw; width:fit-content; padding:12px; }
+#shot-dialog form { text-align:right; margin-bottom:10px }
+#shot-dialog img { display:block; max-width:88vw; max-height:76vh; }
+@container (max-width:490px) {
+  .cat-card { grid-template-columns:minmax(0,1fr); }
+  .cat-card .btn { grid-column:1; margin-left:60px; }
+}
+@media(max-width:945px) {
+  .app { grid-template-columns:202px minmax(0,1fr); }
+  .side { border-right:1px solid var(--line); }
+  .side>.brand {display:flex;}
+  .side-foot {display:grid;}
+  .side .nav {padding:8px; gap:8px}
+  .page-head {flex-wrap:wrap}
+}
+@media(max-height:660px) {
+  .side {padding-top:8px}
+  .side-foot {display:none}
+  .side>.brand {padding-bottom:8px}
+}

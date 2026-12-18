@@ -65,6 +65,7 @@ class Module:
     accent: str = ""
     settings: List[Dict[str, Any]] = field(default_factory=list)  # ayar semasi (Ayarlar sekmesini olusturur)
     ctx: Any = None
+    sidebar: bool = True
 
 
 class ModuleContext:
@@ -158,6 +159,7 @@ def _register(app, server, meta: Dict[str, Any], pkg, builtin: bool, path: str, 
     mod = Module(meta["id"], meta["title"], meta["icon"], getattr(pkg, "__name__", ""), ui_dir, [], meta["version"],
                  meta["author"], meta["description"], meta["permissions"], meta["homepage"], builtin, False, path,
                  license=meta["license"], credits=meta["credits"], accent=meta["accent"], settings=meta["settings"])
+    mod.sidebar = meta.get("sidebar", True)
     if not enabled:
         return mod  # kapali modul calistirilmaz; acilinca yeniden baslatma gerekir
     ctx = ModuleContext(meta["id"], app, server)

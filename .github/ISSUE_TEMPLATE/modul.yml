@@ -1,0 +1,34 @@
+name: Mağazaya modül öner
+description: Açık kaynaklı bir modülü Cyan mağazasında değerlendirmemizi isteyin.
+title: "[Modül] "
+body:
+  - type: input
+    id: repo
+    attributes:
+      label: Kaynak kodu
+      description: Herkese açık GitHub deposu ve incelenecek sürüm veya commit bağlantısı
+    validations:
+      required: true
+  - type: input
+    id: developer
+    attributes:
+      label: Geliştirici ve lisans
+    validations:
+      required: true
+  - type: textarea
+    id: overview
+    attributes:
+      label: Kullanım amacı ve test adımları
+    validations:
+      required: true
+  - type: textarea
+    id: access
+    attributes:
+      label: İzinler, ağ adresleri ve saklanan veriler
+      description: Şifre, oturum anahtarı veya kişisel veri paylaşmayın.
+    validations:
+      required: true
+  - type: textarea
+    id: images
+    attributes:
+      label: Örnek verilerle hazırlanmış ekran görüntüleri

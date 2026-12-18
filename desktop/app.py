@@ -241,6 +241,8 @@ def main():
     finally:
         backend.stop()
         lock.release()
+    if backend.server.restart_requested:
+        raise SystemExit(75)
 
 
 if __name__ == "__main__":

@@ -1,9 +1,28 @@
 """Only versioned module assets from the application's public repository."""
 import hashlib
+import json
+from pathlib import Path
 import re
 import aiohttp
 from .updater import GITHUB_REPO, newer
 from .modules.paket import MAX_ZIP
+from .modules import trust
+
+APPROVED = json.loads((Path(__file__).parent / "ui/catalog/approved.json").read_text(encoding="utf8"))
+
+
+def profile(mid, version, folder=None):
+    entry = APPROVED.get(mid)
+    if not entry or version != entry["version"]:
+        return {}
+    if folder:
+        try:
+            if trust.fingerprint(folder) != entry["fingerprint"]:
+                return {}
+        except (ValueError, OSError):
+            return {}
+    return {**entry, "official": True, "iconUrl": f"/ui/catalog/{mid}.svg",
+            "screens": ["/ui/catalog/" + name for name in entry["previews"]]}
 
 LISTINGS = {
     "gsb-pulse": ("GSB Pulse", "KYK yurt Wi-Fi bağlantısı, kota geçmişi ve günlük kullanım raporu."),

@@ -37,3 +37,20 @@ otomatik pilot; kendi logosu, ayar sekmesi, arka plan görevi ve Windows kasası
 
 İleride topluluk modülleri depoya bir çekme isteği (pull request) ile gönderilecek, incelenip onaylanınca
 **Modüller → Keşfet** listesine eklenecek. Şimdilik modülünü `.zip` olarak doğrudan paylaşabilirsin.
+
+## Mağazaya modül önerme
+
+[Modül önerisi açın](https://github.com/CyanHun/alms-ders-yardimi/issues/new?template=modul.yml). Herkese açık kaynak kodunu, sürümü, lisansı, izinleri ve örnek verilerle alınmış görüntüleri ekleyin. Başvuru kod çalıştırmaz ve otomatik yayın yapmaz.
+
+Kendi paketiniz için **Modüller → Modül ekle** yolunu kullanın. Yalnızca güvendiğiniz kodu çalıştırın. ZIP paketleri uygulamanın yetkileriyle çalışır. Kurulumdan sonra sağ üstten **Yeniden başlat** seçeneğini kullanın.
+
+### Sol menü ve önizlemeler
+
+Sayfası olan modüller varsayılan olarak sol menüye eklenir. İsteğe bağlı olarak `module.json` içinde `"sidebar": false` ile kısayolu kapatabilirsiniz. Modül yine Kurulu listesinden açılabilir. Önizlemeler için `"screenshots": ["ana.png", "ayarlar.webp"]` ekleyin. Görüntüler doğrudan `ui/` altında olmalı. En fazla dört PNG, JPEG veya WebP dosyası kabul edilir. Her biri en çok 600.000 bayt olabilir.
+
+### Yayın sorumlusu için inceleme
+
+1. Sabit bir sürümü inceleyin. Ağ isteklerini, dosya erişimini, izin beyanını, arka plan görevlerini ve dağıtım lisansını kontrol edin. Demo hesapla test edin.
+2. Kaynakları `moduller/<id>/` altına alın. Onaylanan simgeyi ve kişisel bilgi içermeyen görüntüleri `desktop/ui/catalog/` içine ekleyin. SVG içeriğini de inceleyin.
+3. Temiz bir LF çalışma kopyasında, yalnızca dağıtılacak dosyaların bulunduğu klasör için `desktop.modules.trust.fingerprint` ile SHA-256 parmak izini hesaplayın. `approved.json` içine mevcut kayıtları örnek alarak geliştirici, kaynak bağlantısı, sürüm, özellikler, izinler, görseller ve parmak izini ekleyin.
+4. `python -m pytest tests/test_gallery.py` ile dosyaların onay kaydıyla eşleştiğini sınayın. Yayın iş akışı sadece listelenmiş modülleri paketler. Değişen sürümün incelenmesi ve yeni kayıtla yayımlanması gerekir. Resmî paket etiketi kurulum kanalından bağımsız olarak dosya eşleşmesini belirtir.

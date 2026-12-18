@@ -6,6 +6,7 @@ Paket bicimi (zip kokunde ya da tek bir ust klasorun icinde):
     __init__.py    setup(ctx) (istege bagli)
     ui/index.html  modulun sayfasi (istege bagli)
 """
+import base64
 import io
 import json
 import os
@@ -39,6 +40,26 @@ def clean_icon(raw: Any) -> str:
     if s.lower().endswith(IMAGE_EXT):
         return s if re.match(r"^[A-Za-z0-9_./-]{1,60}$", s) and ".." not in s and not s.startswith("/") else ""
     return s[:4]
+
+
+def preview_names(raw):
+    if not isinstance(raw, list):
+        return []
+    return [n for n in raw if isinstance(n, str) and re.fullmatch(
+        r"[a-zA-Z0-9_-]{1,60}\.(png|jpg|jpeg|webp)", n)][:4]
+
+
+def preview_data(names, read):
+    images = []
+    for name in preview_names(names):
+        try:
+            data = read(name)
+        except (OSError, KeyError):
+            continue
+        if 0 < len(data) <= 600000:
+            ext = name.split(".")[-1].replace("jpg", "jpeg")
+            images.append(f"data:image/{ext};base64," + base64.b64encode(data).decode("ascii"))
+    return images
 
 
 def clean_settings(raw: Any) -> List[Dict[str, Any]]:
@@ -94,6 +115,8 @@ def clean_meta(meta: Dict[str, Any], default_id: str = "") -> Dict[str, Any]:
         "version": str(meta.get("version") or "0.1.0")[:20],
         "author": str(meta.get("author") or "")[:60],
         "description": str(meta.get("description") or "")[:600],
+        "screenshots": preview_names(meta.get("screenshots")),
+        "sidebar": meta.get("sidebar", True) is not False,
         "icon": clean_icon(meta.get("icon")),
         "license": str(meta.get("license") or "")[:40],
         "credits": str(meta.get("credits") or "")[:300],
@@ -183,7 +206,7 @@ def inspect_zip(data: bytes, reserved_ids: Set[str]) -> Tuple[Dict[str, Any], st
     return meta, prefix, warnings
 
 
-def extract(data: bytes, prefix: str, dest: str) -> None:
+def extract(data: bytes, prefix: str, dest: str, expected=None) -> None:
     """Paketi dest klasorune acar (varsa eski surumun yerine gecer)."""
     tmp = tempfile.mkdtemp(prefix="modul-", dir=os.path.dirname(dest))
     try:
@@ -202,7 +225,9 @@ def extract(data: bytes, prefix: str, dest: str) -> None:
                 with z.open(i) as src, open(out, "wb") as dst:
                     shutil.copyfileobj(src, dst)
         from .trust import fingerprint
-        fingerprint(tmp)
+        actual = fingerprint(tmp)
+        if expected and actual != expected:
+            raise PackageError("Paket incelenen sürümle eşleşmiyor.")
         old = tmp + "-old"
         if os.path.exists(dest):
             os.rename(dest, old)

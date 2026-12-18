@@ -9,6 +9,9 @@ Guvenlik:
 """
 import asyncio
 import hmac
+from pathlib import Path
+import io
+import zipfile
 import json
 import logging
 import os
@@ -36,7 +39,7 @@ from .updater import CHECK_EVERY_S, Updater, newer, TAG_RE
 
 log = logging.getLogger("almscore.app")
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
-APP_VERSION = "0.8.6"
+APP_VERSION = "0.8.7"
 # Guncellemeden once acik bolmeler, ALMS'nin sayim blogunu tamamladiginda (kaybolacak sure bu kadar sn'den az) kapatilir
 DRAIN_MAX_UNSAVED_S = 30
 
@@ -115,6 +118,8 @@ class AppServer:
         self._pending_modules: Dict[str, Dict[str, Any]] = {}  # inceleme sonrasi kurulmayi bekleyen paketler
         self.updater = Updater(APP_VERSION, storage.folder,
                                lambda: {"updateMode": self.update_mode, "updateUrl": self.update_url})
+        self.nav_order = st.get("navOrder", [])
+        self.restart_requested = False
         self.request_quit = None  # app.py ayarlar: uygulamayi kapatir (guncelleme kurulurken)
         self.draining = False     # guncelleme icin bolmeler bosaltiliyor
         self._bg: List[asyncio.Task] = []
@@ -151,6 +156,7 @@ class AppServer:
         r.add_get("/api/releases", self.release_list)
         r.add_post("/api/store/inspect", self.store_inspect)
         r.add_post("/api/modules/revoke", self.revoke)
+        r.add_post("/api/restart", self.restart)
         r.add_get("/api/modules", self.modules_list)
         r.add_get("/api/modules/{mid}/settings", self.module_settings_get)
         r.add_post("/api/modules/{mid}/settings", self.module_settings_set)
@@ -345,7 +351,7 @@ class AppServer:
         return web.json_response({"ok": True})
 
     def _extra_settings(self) -> Dict[str, Any]:
-        return {"notifications": self.notifications, "smartRam": self.smart_ram,
+        return {"navOrder": self.nav_order, "notifications": self.notifications, "smartRam": self.smart_ram,
                 "ramLimit": self.engine.ram_limit, "startLogin": self.start_login, "canStart": self.can_start,
                 "modePending": getattr(self.engine.player, "window_mode_stale", lambda: False)(),
                 "closeToTray": self.close_to_tray, "showWindows": self.show_windows, "downloadDir": self.download_dir, "splitWeeks": self.split_weeks,
@@ -387,6 +393,14 @@ class AppServer:
             if u and not u.startswith("https://"):
                 raise ValueError("Güncelleme adresi https:// ile başlamalı.")
             self.update_url = u
+        if "navOrder" in body:
+            order = body.pop("navOrder")
+            if not isinstance(order, list) or len(order) > 500 or not all(
+                isinstance(x, str) and re.fullmatch(r"ozet|bolmeler|dersler|materyaller|moduller|m-[a-z0-9-]{2,40}", x)
+                for x in order
+            ):
+                raise ValueError("Menü sırası geçersiz.")
+            self.nav_order = list(dict.fromkeys(order))
         if "startLogin" in body:
             requested = body.pop("startLogin") is True
             if requested and not self.can_start:
@@ -413,7 +427,7 @@ class AppServer:
                     await player.shutdown()  # sonraki derste yeni ayarla acilir
         settings = await self.engine.update_settings(body)
         extra = self._extra_settings()
-        keep = {k: extra[k] for k in ("smartRam", "notifications", "closeToTray", "showWindows", "downloadDir", "splitWeeks", "includeAssignments",
+        keep = {k: extra[k] for k in ("navOrder", "smartRam", "notifications", "closeToTray", "showWindows", "downloadDir", "splitWeeks", "includeAssignments",
                                       "updateMode", "updateUrl", "theme")}
         keep["disabledModules"] = sorted(self.disabled_modules)
         all_settings = {**self.storage.load_settings(), **keep}
@@ -500,11 +514,21 @@ class AppServer:
         asyncio.create_task(self._drain_and_install(path, max_wait_s=0))
         return web.json_response({"ok": True})
 
+    async def restart(self, request):
+        if self.draining or self.updater.state["status"] == "installing":
+            raise ValueError("Güncelleme kuruluyor. Lütfen bekle.")
+        if not self.request_quit or not os.getenv("CYAN_WORKER"):
+            raise ValueError("Yeniden başlatma kurulu Windows uygulamasında kullanılabilir.")
+        if not self.restart_requested:
+            self.restart_requested = True
+            asyncio.get_running_loop().call_later(0.5, self.request_quit)
+        return web.json_response({"ok": True})
+
     def modules_public(self) -> List[Dict[str, Any]]:
         """Sol menude gosterilecek modul girisleri (sadece acik ve calisan moduller)."""
         from . import modules as mods
         return [{"id": m.id, "title": m.title, "icon": m.icon, "iconUrl": self._icon_url(m), "accent": m.accent,
-                 "hasSettings": bool(m.settings), "version": m.version}
+                 "hasSettings": bool(m.settings), "version": m.version, "sidebar": getattr(m, "sidebar", True)}
                 for m in mods.loaded() if m.loaded and m.id not in self.disabled_modules and m.ui_dir]
 
     @staticmethod
@@ -513,11 +537,26 @@ class AppServer:
 
     def _module_detail(self, m) -> Dict[str, Any]:
         enabled = m.id not in self.disabled_modules
+        info = {} if m.builtin else store.profile(m.id, m.version, m.path)
+        screens = []
+        if not info and not m.builtin:
+            try:
+                root = Path(m.path)
+                manifest = json.loads((root / "module.json").read_text(encoding="utf-8-sig"))
+                def read_image(name):
+                    path = root / "ui" / name
+                    if not path.resolve().is_relative_to(root.resolve()) or path.stat().st_size > 600000:
+                        return b""
+                    return path.read_bytes()
+                screens = paket.preview_data(manifest.get("screenshots"), read_image)
+            except (OSError, ValueError, AttributeError):
+                pass
         return {"id": m.id, "title": m.title, "icon": m.icon, "version": m.version, "author": m.author,
                 "description": m.description, "permissions": m.permissions, "homepage": m.homepage,
                 "builtin": m.builtin, "enabled": enabled, "running": bool(m.loaded and enabled),
                 "restartNeeded": m.pending or (enabled and not m.loaded and not m.error), "hasPage": bool(m.ui_dir),
-                "apiCount": len(m.routes), "path": m.path, "error": m.error, "iconUrl": self._icon_url(m),
+                "apiCount": len(m.routes), "path": m.path, "error": m.error, "iconUrl": self._icon_url(m) if enabled and m.loaded else "",
+                "screens": screens, **info,
                 "accent": m.accent, "license": m.license, "credits": m.credits, "hasSettings": bool(m.settings)}
 
     async def modules_list(self, request: web.Request):
@@ -593,7 +632,8 @@ class AppServer:
     async def release_list(self, request):
         from . import modules as mods
         rows = await store.releases()
-        self.store_items = store.catalog(rows)
+        self.store_items = {mid: item for mid, item in store.catalog(rows).items()
+                            if store.profile(mid, item["version"])}
         items = []
         for mid, item in self.store_items.items():
             current = mods.get(mid)
@@ -602,7 +642,11 @@ class AppServer:
                 status = "Güncelle" if newer(item["version"], current.version) else "Kurulu"
                 if item["version"] == current.version and not trust.trusted(current.path):
                     status = "Yeniden kur"
-            items.append({**item, "status": status, "description": "CyanHun · SHA-256 · " + str(round(item["size"]/1024)) + " KB"})
+            profile = store.profile(mid, item["version"])
+            if current and current.version == item["version"] and not store.profile(mid, current.version, current.path):
+                status = "Yeniden kur"
+            items.append({**item, **profile, "status": status,
+                          "summary": item["summary"] or profile["description"]})
         history = [dict(version=TAG_RE.fullmatch(r["tag_name"]).group(1), date=r["published_at"][:10],
                         notes=(r.get("body") or "")[:2500]) for r in rows if TAG_RE.fullmatch(r["tag_name"])]
         return web.json_response(dict(ok=True, history=history, items=items))
@@ -635,7 +679,14 @@ class AppServer:
             raise ValueError("Mağaza kaydı ile paket uyuşmuyor.")
         existing = mods.get(meta["id"])
         token = secrets.token_urlsafe(12)
-        self._pending_modules = {token: {"data": data, "prefix": prefix, "meta": meta}}  # tek bekleyen paket
+        if not item and meta.get("screenshots"):
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                def read_image(name):
+                    info = archive.getinfo(prefix + "ui/" + name)
+                    return archive.read(info) if info.file_size <= 600000 else b""
+                meta["screens"] = paket.preview_data(meta["screenshots"], read_image)
+        expected = store.APPROVED[meta["id"]]["fingerprint"] if item else None
+        self._pending_modules = {token: {"data": data, "prefix": prefix, "meta": meta, "expected": expected}}  # tek bekleyen paket
         return web.json_response({"ok": True, "token": token, "manifest": meta, "warnings": warnings,
                                   "replaces": ({"version": existing.version} if existing else None)})
 
@@ -649,7 +700,7 @@ class AppServer:
         if body.get("allowCode") is not True or body.get("permissions") != meta["permissions"]:
             raise ValueError("Kod çalıştırma izni ve tüm beyan edilen izinler onaylanmalı.")
         dest = os.path.join(mods.extensions_dir(self), meta["id"])
-        paket.extract(pend["data"], pend["prefix"], dest)
+        paket.extract(pend["data"], pend["prefix"], dest, pend.get("expected"))
         trust.grant(dest)
         self.disabled_modules.discard(meta["id"])
         await self._save_disabled()
