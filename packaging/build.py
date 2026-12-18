@@ -4,6 +4,7 @@ Kullanim:  python packaging/build.py [--cikti C:\\yol]
 Not: Windows'un 260 karakter yol siniri yuzunden cikti klasoru kisa bir yolda olmali (varsayilan: C:\\alms-build).
 """
 import argparse
+import glob
 import hashlib
 import json
 import os
@@ -12,10 +13,58 @@ import shutil
 import subprocess
 import sys
 import zipfile
+from typing import Mapping, Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 NAME = "ALMS-Ders-Izleme"
+TIMESTAMP_URL = "http://timestamp.digicert.com"
+THUMBPRINT_RE = re.compile(r"^[0-9A-Fa-f]{40}$")
+
+
+def sign_thumbprint(env: Optional[Mapping[str, str]] = None) -> str:
+    raw = (os.environ if env is None else env).get("CYAN_SIGN_THUMBPRINT", "").strip()
+    if not raw:
+        return ""
+    clean = re.sub(r"\s+", "", raw)
+    if not THUMBPRINT_RE.fullmatch(clean):
+        raise ValueError("Gecersiz CYAN_SIGN_THUMBPRINT: 40 karakterlik SHA1 parmak izi beklenir.")
+    return clean.upper()
+
+
+def find_signtool() -> str:
+    found = shutil.which("signtool.exe") or shutil.which("signtool")
+    if found:
+        return found
+    roots = [os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+             os.environ.get("ProgramFiles", r"C:\Program Files")]
+    candidates = []
+    for base in roots:
+        if not base:
+            continue
+        pattern = os.path.join(base, "Windows Kits", "10", "bin", "*", "x64", "signtool.exe")
+        candidates.extend(glob.glob(pattern))
+    if candidates:
+        return sorted(candidates, reverse=True)[0]
+    raise RuntimeError("signtool.exe bulunamadi; Windows SDK kurulu olmali.")
+
+
+def sign_binary(path: str, thumbprint: str, signtool: Optional[str] = None) -> None:
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"Imzalanacak dosya bulunamadi: {path}")
+    tool = signtool or find_signtool()
+    # Windows kullanici sertifika deposundan (CurrentUser\My; /sm kullanilmaz) SHA256 + RFC3161 imzalama
+    subprocess.check_call([
+        tool, "sign",
+        "/s", "My",
+        "/sha1", thumbprint,
+        "/fd", "SHA256",
+        "/tr", TIMESTAMP_URL,
+        "/td", "SHA256",
+        path,
+    ])
+    subprocess.check_call([tool, "verify", "/pa", path])
+    print(f"Imzalandi ve dogrulandi: {os.path.basename(path)}")
 
 
 def app_version() -> str:
@@ -59,6 +108,14 @@ def main() -> None:
     ver = app_version()
     print(f"Surum {ver} -> {out}")
 
+    thumbprint = sign_thumbprint()
+    signtool = None
+    if thumbprint:
+        signtool = find_signtool()
+        print("Kod imzalama etkin: Windows kullanici sertifika deposu (SHA256 + RFC3161).")
+    else:
+        print("UYARI: CYAN_SIGN_THUMBPRINT tanimli degil; derleme IMZASIZ olarak devam ediyor.")
+
     sys.path.insert(0, HERE)
     import make_icon
     make_icon.main()
@@ -81,6 +138,9 @@ def main() -> None:
     readme = os.path.join(HERE, "KULLANIM.txt")
     if os.path.exists(readme):
         shutil.copy(readme, os.path.join(app_dir, "KULLANIM.txt"))
+    installed_exe = os.path.join(app_dir, f"{NAME}.exe")
+    if thumbprint:
+        sign_binary(installed_exe, thumbprint, signtool)
     zip_path = os.path.join(out, f"{NAME}-{ver}-windows.zip")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for base, _, files in os.walk(app_dir):
@@ -100,6 +160,9 @@ def main() -> None:
     setup_exe = os.path.join(out, f"{NAME}-Kurulum-{ver}.exe")
     shutil.copy(os.path.join(out, "dist2", f"{NAME}-Kurulum.exe"), setup_exe)
     print(f"Hazir (kurulum): {setup_exe} ({os.path.getsize(setup_exe) / 1e6:.1f} MB)")
+    if thumbprint:
+        sign_binary(one_exe, thumbprint, signtool)
+        sign_binary(setup_exe, thumbprint, signtool)
     for f in (one_exe, zip_path, setup_exe):
         print(f"SHA256 {os.path.basename(f)} {sha256(f)}")
 

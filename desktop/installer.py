@@ -19,6 +19,7 @@ import os
 import shutil
 import subprocess
 import time
+import uuid
 import zipfile
 from typing import Dict, Optional
 
@@ -101,37 +102,158 @@ def app_running() -> bool:
         fh.close()
 
 
+class GUID(ctypes.Structure):
+    _fields_ = [("Data1", ctypes.c_ulong), ("Data2", ctypes.c_ushort), ("Data3", ctypes.c_ushort),
+                ("Data4", ctypes.c_ubyte * 8)]
+
+
+def _guid(text: str) -> GUID:
+    return GUID.from_buffer_copy(uuid.UUID(text).bytes_le)
+
+
+# Bilinen klasor GUID'i ve eski CSIDL karsiligi (Masaustu OneDrive'a / baska diske tasinmis olabilir)
+FOLDERS = {"Desktop": ("B4BFCC3A-DB2C-424C-B029-7FE99A87C641", 0x0010),   # CSIDL_DESKTOPDIRECTORY
+           "Programs": ("A77F5D77-2E2B-44C3-A6A2-ABA601054A51", 0x0002)}  # CSIDL_PROGRAMS
+PLACES = ("Programs", "Desktop")
+
+
 def known_folder(name: str) -> str:
-    """Masaustu / Baslat menusu klasoru (OneDrive'a tasinmis olabilir)."""
+    """Kullanicinin gercek klasoru: SHGetKnownFolderPath, olmazsa SHGetFolderPathW. Bulunamazsa OSError."""
+    guid, csidl = FOLDERS[name]
+    shell32, ole32 = ctypes.WinDLL("shell32"), ctypes.WinDLL("ole32")
+    get_known = shell32.SHGetKnownFolderPath
+    get_known.argtypes = [ctypes.POINTER(GUID), ctypes.c_ulong, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    get_known.restype = ctypes.c_long
+    ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+    raw = ctypes.c_void_p()
     try:
-        out = subprocess.run(["powershell", "-NoProfile", "-Command", f"[Environment]::GetFolderPath('{name}')"],
-                             capture_output=True, text=True, timeout=20, creationflags=0x08000000)
-        p = out.stdout.strip()
-        if p:
-            return p
-    except Exception:
-        pass
-    home = os.path.expanduser("~")
-    return os.path.join(home, "Desktop") if name == "Desktop" else os.path.join(
-        os.environ.get("APPDATA", home), r"Microsoft\Windows\Start Menu\Programs")
+        if get_known(ctypes.byref(_guid(guid)), 0, None, ctypes.byref(raw)) == 0 and raw.value:
+            path = ctypes.wstring_at(raw.value)
+            if path:
+                return path
+    finally:
+        if raw.value:
+            ole32.CoTaskMemFree(raw)
+    get_old = shell32.SHGetFolderPathW
+    get_old.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_wchar_p]
+    get_old.restype = ctypes.c_long
+    buf = ctypes.create_unicode_buffer(32768)
+    if get_old(None, csidl, None, 0, buf) == 0 and buf.value:
+        return buf.value
+    raise OSError(f"Windows '{name}' klasoru bulunamadi")
+
+
+CLSID_SHELLLINK = "00021401-0000-0000-C000-000000000046"
+IID_ISHELLLINKW = "000214F9-0000-0000-C000-000000000046"
+IID_IPERSISTFILE = "0000010B-0000-0000-C000-000000000046"
+
+
+def _com(obj: ctypes.c_void_p, index: int, argtypes, *args, restype=None):
+    """COM nesnesinin vtable'indaki index. metodu cagirir (HRESULT basarisizsa OSError)."""
+    vtbl = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+    proto = ctypes.WINFUNCTYPE(restype or ctypes.HRESULT, ctypes.c_void_p, *argtypes)
+    return proto(vtbl[index])(obj, *args)
 
 
 def make_shortcut(lnk: str, target: str, workdir: str, args: str = "") -> None:
-    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK);$s.TargetPath=$env:TGT;"
-          "$s.WorkingDirectory=$env:WD;$s.Arguments=$env:ARGS;$s.IconLocation=$env:TGT+',0';$s.Save()")
-    env = {**os.environ, "LNK": lnk, "TGT": target, "WD": workdir, "ARGS": args}
-    subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=env, check=True, timeout=30,
-                   creationflags=0x08000000)
+    """Windows'un kendi IShellLinkW + IPersistFile COM nesneleriyle .lnk yazar (PowerShell/ek paket yok)."""
+    W = ctypes.c_wchar_p
+    ole32 = ctypes.WinDLL("ole32")
+    ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    ole32.CoInitializeEx.restype = ctypes.c_long
+    ole32.CoCreateInstance.argtypes = [ctypes.POINTER(GUID), ctypes.c_void_p, ctypes.c_ulong,
+                                       ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p)]
+    ole32.CoCreateInstance.restype = ctypes.HRESULT
+    hr = ole32.CoInitializeEx(None, 0x2)  # COINIT_APARTMENTTHREADED; baska kipte acildiysa da calisir
+    link, persist = ctypes.c_void_p(), ctypes.c_void_p()
+    try:
+        ole32.CoCreateInstance(ctypes.byref(_guid(CLSID_SHELLLINK)), None, 0x1,  # CLSCTX_INPROC_SERVER
+                               ctypes.byref(_guid(IID_ISHELLLINKW)), ctypes.byref(link))
+        _com(link, 20, [W], target)                    # SetPath
+        _com(link, 9, [W], workdir)                    # SetWorkingDirectory
+        _com(link, 11, [W], args)                      # SetArguments
+        _com(link, 7, [W], APP_TITLE)                  # SetDescription
+        _com(link, 17, [W, ctypes.c_int], target, 0)   # SetIconLocation
+        _com(link, 0, [ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p)],
+             ctypes.byref(_guid(IID_IPERSISTFILE)), ctypes.byref(persist))  # QueryInterface
+        _com(persist, 6, [W, ctypes.c_int], lnk, 1)    # IPersistFile::Save
+    finally:
+        for obj in (persist, link):
+            if obj.value:
+                _com(obj, 2, [], restype=ctypes.c_ulong)  # Release
+        if hr in (0, 1):
+            ole32.CoUninitialize()
 
 
-def shortcut_paths():
-    return (os.path.join(known_folder("Programs"), APP_TITLE + ".lnk"),
-            os.path.join(known_folder("Desktop"), APP_TITLE + ".lnk"))
+def write_shortcut(lnk: str, target: str, workdir: str, maker=make_shortcut) -> None:
+    """Once yan dosyaya yazar, saglamsa eskisinin yerine koyar. Hata olursa mevcut kisayola dokunulmaz."""
+    tmp = f"{lnk[:-4]}.{uuid.uuid4().hex}.lnk"
+    os.makedirs(os.path.dirname(lnk), exist_ok=True)
+    try:
+        maker(tmp, target, workdir)
+        if not os.path.isfile(tmp) or os.path.getsize(tmp) == 0:
+            raise OSError(f"Kisayol yazilamadi: {tmp}")
+        os.replace(tmp, lnk)
+    finally:
+        try:
+            os.remove(tmp)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            log.warning(f"Gecici kisayol silinemedi: {e}")
 
 
-def legacy_shortcuts():
-    return (os.path.join(known_folder("Programs"), LEGACY_TITLE + ".lnk"),
-            os.path.join(known_folder("Desktop"), LEGACY_TITLE + ".lnk"))
+def install_shortcuts(exe: str, workdir: str, folder=known_folder, maker=make_shortcut) -> Dict[str, bool]:
+    """Baslat menusu ve masaustu kisayollarini ayri ayri olusturur/gunceller; biri digerini engellemez.
+    Eski adli kisayol yalniz yenisi o klasore basariyla yazildiysa silinir."""
+    results: Dict[str, bool] = {}
+    for place in PLACES:
+        try:
+            base = folder(place)
+            lnk = os.path.join(base, APP_TITLE + ".lnk")
+            write_shortcut(lnk, exe, workdir, maker)
+        except Exception:
+            log.exception(f"{place} kisayolu olusturulamadi")
+            results[place] = False
+            continue
+        results[place] = True
+        log.info(f"{place} kisayolu hazir: {lnk}")
+        try:
+            os.remove(os.path.join(base, LEGACY_TITLE + ".lnk"))
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            log.warning(f"Eski {place} kisayolu silinemedi: {e}")
+    return results
+
+
+def shortcut_summary(results: Dict[str, bool]) -> str:
+    """Kurulum sonu mesaji: gercek kisayol sonucunu soyler."""
+    if not results:
+        return "Kısayol oluşturulmadı."
+    names = {"Desktop": "Masaüstü", "Programs": "Başlat menüsü"}
+    ok = [names[p] for p in PLACES if results.get(p)]
+    bad = [names[p] for p in PLACES if p in results and not results[p]]
+    text = (", ".join(ok) + " kısayolu hazır.") if ok else ""
+    if bad:
+        text += ("\n" if text else "") + ", ".join(bad) + " kısayolu oluşturulamadı (ayrıntı: kurulum.log)."
+    return text
+
+
+def remove_shortcuts(folder=known_folder) -> None:
+    for place in PLACES:
+        try:
+            base = folder(place)
+        except OSError as e:
+            log.warning(f"{place} klasoru bulunamadi: {e}")
+            continue
+        for title in (APP_TITLE, LEGACY_TITLE):
+            try:
+                os.remove(os.path.join(base, title + ".lnk"))
+            except FileNotFoundError:
+                pass
+            except OSError as e:
+                log.warning(f"Kisayol silinemedi ({title}, {place}): {e}")
 
 
 def write_registry(target: str, version: str, size_kb: int) -> None:
@@ -266,32 +388,27 @@ def install(payload: str, version: str, argv) -> int:
                 subprocess.Popen([exe], cwd=target)
         raise
 
+    shortcuts: Dict[str, bool] = {}
     if "kisayolsuz" not in a:
-        start_lnk, desk_lnk = shortcut_paths()
-        old_start, old_desk = legacy_shortcuts()
-        had_desktop = os.path.exists(desk_lnk) or os.path.exists(old_desk)  # kullanici sildiyse yeniden olusturma
-        for old in (old_start, old_desk):
-            try:
-                os.remove(old)
-            except OSError:
-                pass
+        shortcuts = install_shortcuts(exe, target)
         try:
-            make_shortcut(start_lnk, exe, target)
-            if "guncelle" not in a or had_desktop:
-                make_shortcut(desk_lnk, exe, target)
             write_registry(target, version, size // 1024)
-            if not old and "guncelle" not in a and not (Path(data_folder()) / "panel_settings.json").exists():
+        except OSError:
+            log.exception("'Yuklu uygulamalar' kaydi yazilamadi")
+        # Baslangic yalniz ilk kurulumda ve kullanici henuz tercih yapmadiysa acilir; mevcut tercih korunur
+        if not old and "guncelle" not in a and not (Path(data_folder()) / "panel_settings.json").exists():
+            try:
                 from desktop.background import startup
                 startup(True, executable=exe)
-            log.info("Kisayollar ve 'Yuklu uygulamalar' kaydi olusturuldu")
-        except Exception as e:
-            log.warning(f"Kisayol/kayit olusturulamadi: {e}")
+            except Exception:
+                log.exception("Windows baslangic ayari yapilamadi")
 
     if "baslat" in a or not silent:
         flags = 0x00000008 | 0x00000200
         subprocess.Popen([exe], cwd=target, creationflags=flags, close_fds=True)
     if not silent:
-        msg(f"{APP_TITLE} {version} kuruldu.\n\nBaşlat menüsünden ve masaüstündeki kısayoldan açabilirsin.")
+        msg(f"{APP_TITLE} {version} kuruldu.\n\n" + shortcut_summary(shortcuts),
+            MB_OK | (MB_ICONINFO if all(shortcuts.values()) else MB_ICONERR))
     log.info("Kurulum tamam")
     return 0
 
@@ -313,11 +430,7 @@ def uninstall(app_dir: str, silent: bool = False) -> int:
         startup(False)
     except OSError:
         log.warning("Windows başlangıç ayarı temizlenemedi")
-    for lnk in shortcut_paths() + legacy_shortcuts():
-        try:
-            os.remove(lnk)
-        except OSError:
-            pass
+    remove_shortcuts()
     try:
         import winreg
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, REG_KEY)
