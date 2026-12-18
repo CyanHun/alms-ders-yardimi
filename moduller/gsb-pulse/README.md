@@ -2,6 +2,12 @@
 
 KYK / GSB yurt Wi-Fi'ı (`wifi.gsb.gov.tr`) için Cyan Ders Yardımcısı modülü.
 
+## 1.2.0 · Modem radarı
+
+Modemleri tara ile GSBWIFI erişim noktalarını puana göre karşılaştırabilirsin. Windows konum izni gerekebilir.
+Ayarlar üzerinden otomatik seçimi açarsan üç dakikada bir kontrol edilir. Sinyal %55 altına indiğinde en az 15 puan daha iyi bir modem varsa bağlantı değişebilir.
+Tam sürümü aç düğmesi orijinal Windows uygulamasını GitHub üzerinden indirir. Hesap ayarları paylaşılmaz.
+
 ## 1.1.0 · Haftalık kullanım raporu
 
 Son yedi günün genel ve sosyal kota ölçümlerini ayrı ayrı görebilir ve CSV olarak indirebilirsin. Rapor sadece aynı gün içinde gözlenen düşüşleri toplar. Kota artışı ve paket değişikliği tüketim olarak sayılmaz. Tek ölçümlü günlerde kullanım bilinmez. Rapor çevrimdışı sürelerde eksik kalabilir.

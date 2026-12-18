@@ -34,9 +34,27 @@
   .msg.warn { border-color: rgba(251, 191, 36, .45); color: var(--warn); }
   svg.spark { width: 100%; height: 90px; display: block; }
   .confirm { border-color: rgba(251, 191, 36, .5); }
+
+  #radar {margin:0 0 16px; display:grid; gap:12px}
+  #radar header,.modem {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  #radar header>div,.modem>div {flex:1; min-width:160px}
+  #radar h3 {margin:0 0 4px}
+  #radar small {display:block;color:var(--muted);font-size:12px;line-height:1.6}
+  .modem {border-top:1px solid var(--line);padding:12px 0}
+  .modem meter {width:100%;max-width:185px;accent-color:#34d399}
+  #report {color:var(--muted);font-size:13px}
 </style>
 </head>
 <body>
+<div class="wrap">
+<section class="card" id="radar">
+<header><div><h3>Modem ve sinyal radarı</h3><small>GSBWIFI · 2,4 / 5 GHz · Otomatik seçim için Ayarlar</small></div>
+<button class="btn" id="original">Tam sürümü aç ↗</button>
+<button class="btn primary" id="scan">Modemleri tara</button></header>
+<div id="report" role="status">Tarama yaparak sinyal gücünü, kanalı ve modem puanını karşılaştır.</div>
+<div id="aps" hidden></div>
+<details><summary>Orijinal GSB Pulse 2.1.3</summary><small>UruxUs tarafından yayımlanan Windows sürümü. DNS, WARP, hız testi ve zamanlayıcı ayrı pencerede açılır. İlk açılışta GitHub’dan 26,5 MB indirilir ve dosya özeti doğrulanır. Cyan hesap bilgilerini aktarmaz. Tam sürüm çalışırken Cyan’ın otomatik bağlantısı duraklar.</small></details>
+</section></div>
 <div class="wrap" id="root"><div class="card muted">Yükleniyor…</div></div>
 <script>
 "use strict";
@@ -170,6 +188,33 @@ async function poll() {
   } catch (e) { $("#root").innerHTML = `<div class="card muted">Modüle ulaşılamadı: ${esc(e.message)}</div>`; }
 }
 (async () => { syncTheme(); try { await historyReport(); } catch (e) { /* sessiz */ } await poll(); setInterval(poll, 3000); })();
+
+async function radar(action,bssid){
+  if(action==='original'&&!confirm('UruxUs GSB Pulse 2.1.3 ayrı bir Windows uygulamasıdır. İlk kullanımda GitHub’dan 26,5 MB indirilir. Doğrulayıp açmak istiyor musun?'))return;
+  if(action==='connect'&&!confirm('Bu modeme geçerken bağlantı kısa süre kesilebilir. Devam edilsin mi?'))return;
+  const report=$('#report'), list=$('#aps');
+  const disable=on=>document.querySelectorAll('#radar button').forEach(b=>b.disabled=on);
+  disable(true);
+  report.textContent=action==='scan'?'Erişim noktaları aranıyor…':action==='original'?'Tam sürüm doğrulanıyor…':'Modeme bağlanılıyor…';
+  try{
+    const response=await call('/radar','POST',{action,bssid});
+    if(action==='original'){report.textContent=response.message;return;}
+    const d=action==='scan'?response:await call('/radar','POST',{action:'scan'});
+    report.textContent=(response.message?response.message+' · ':'')+(d.aps.length?
+       d.aps.length+' modem · En yüksek puan önce · Otomatik seçim '+(d.auto?'açık':'kapalı'):
+       d.error||'GSBWIFI bulunamadı. Wi-Fi ve Windows konum izinlerini kontrol et.');
+    list.hidden=!d.aps.length;
+    list.innerHTML=d.aps.map((a,i)=>`<div class="modem"><div><b>${esc(a.band||'GSBWIFI')} · Kanal ${esc(a.channel||'—')}</b>
+      <small>${esc(a.bssid)} ${i===0?' · En iyi puan':''}</small></div>
+      <div><b>${esc(a.score)}/100</b> · Sinyal %${esc(a.signal)}<br><meter value="${Number(a.signal)}" max="100"></meter>
+      <small>${a.connected_stations!=null?esc(a.connected_stations)+' cihaz ':''}${a.channel_util_pct!=null?' · Kanal yükü %'+esc(a.channel_util_pct):''}</small></div>
+      <button class="btn" data-i="${i}" ${a.is_current?'disabled':''}>${a.is_current?'Bağlı':'Bağlan'}</button></div>`).join('');
+    list.querySelectorAll('button').forEach(b=>b.onclick=()=>radar('connect',d.aps[+b.dataset.i].bssid));
+  }catch(e){report.textContent=e.message;}
+  finally{disable(false);list.querySelectorAll('button').forEach(b=>b.disabled=b.textContent==='Bağlı');}
+}
+$('#scan').onclick=()=>radar('scan');
+$('#original').onclick=()=>radar('original');
 </script>
 </body>
 </html>

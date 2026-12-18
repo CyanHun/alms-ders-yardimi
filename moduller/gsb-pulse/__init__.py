@@ -213,7 +213,7 @@ def setup(ctx):
                 cfg = ctx.settings()
                 tc, pw = creds()
                 every = max(1, int(cfg.get("kontrolDakika", 3))) * 60 * (2 ** min(st["fail"], 3))
-                if (cfg.get("otoPilot") and tc and pw and not st["paused"] and not st["blocked"]
+                if (not original_running() and cfg.get("otoPilot") and tc and pw and not st["paused"] and not st["blocked"]
                         and not lock.locked() and time.time() - st["last_check"] >= every):
                     async with lock:
                         s = await refresh()
@@ -233,4 +233,6 @@ def setup(ctx):
                 ctx.log.warning(f"Otomatik pilot hatası: {e.__class__.__name__}")
             await asyncio.sleep(20)
 
+    from .radar import register
+    original_running = register(ctx, st, lock)
     ctx.add_background(autopilot)

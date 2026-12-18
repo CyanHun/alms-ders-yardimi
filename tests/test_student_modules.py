@@ -10,7 +10,7 @@ from desktop.modules import paket, trust, get
 from test_app_server import _with_server
 
 
-IDS = ("cyan-takvim", "notmatik", "kyk-yemek")
+IDS = ("cyan-takvim", "notmatik", "kyk-yemek", "gsb-pulse")
 
 
 def prepare(folder):
@@ -71,6 +71,23 @@ def test_student_modules(tmp_path, monkeypatch):
         assert len((await call("kyk-yemek/cities"))["cities"]) == 81
         import sys
         module = sys.modules[get("kyk-yemek").package]
+        preset = dict(city="Nevşehir", dorm="Ürgüp Başhisar Öğrenci Yurdu (Erkek)")
+        assert not (await call("kyk-yemek/select", preset))["days"]
+        day = "2026-12-18"
+        saved = await call("kyk-yemek/local/save", dict(**preset, date=day, morning="Süt"))
+        assert saved["days"][day]["morning"] == ["Süt"]
+        assert not (await call("kyk-yemek/select", dict(city="Nevşehir")))["days"]
+        assert day in (await call("kyk-yemek/select", preset))["days"]
+        await call("kyk-yemek/local/delete", dict(**preset, date=day))
+        assert not (await call("kyk-yemek/select", preset))["days"]
+        radar = sys.modules[get("gsb-pulse").package+".radar"]
+        weak = dict(ssid="GSBWIFI", bssid="aa", signal=32, score=30)
+        best = dict(ssid="GSBWIFI", bssid="bb", signal=81, score=79)
+        data = dict(aps=[weak,best,dict(best, ssid="FakeGSBWIFI", score=99)], current_bssid="aa")
+        assert radar.automatic(data) == best
+        weak["signal"] = 60
+        assert radar.automatic(data) is None
+        assert not radar.valid(tmp_path/"missing.exe")
         assert module.source("İzmir") == "https://kykyemek.org/izmir/"
         with pytest.raises(ValueError):
             module.source("../bad")

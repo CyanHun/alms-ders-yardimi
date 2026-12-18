@@ -1,10 +1,9 @@
 # Kaynak bildirimi
 
-Bu modül, **GSB Pulse** projesinden (https://github.com/UruxUs/gsb-pulse) esinlenilerek Cyan Ders Yardımcısı için
-yeniden yazılmıştır. Portal protokolü bilgisi (giriş akışı, sayfa etiketleri, "maksimum cihaz" formu, oturum sonlandırma)
-o projenin açık kaynak kodundan öğrenilmiştir. Kod `aiohttp` ve Python standart kütüphanesiyle baştan yazılmıştır;
-özgün proje Windows/Android/Linux için ayrı bir uygulamadır ve bu modülde bulunmayan DNS yönetimi, Cloudflare WARP,
-modem radarı ve Android sürümü gibi özellikler içerir. Ayrıntılı bilgi için özgün projeye bak.
+Cyan portal modülü, UruxUs tarafından geliştirilen [GSB Pulse v2.1.3](https://github.com/UruxUs/gsb-pulse/tree/v2.1.3) ile uyumludur.
+Modem radarı ve Wi-Fi işlevleri orijinal projenin core/wifi_bssid.py ve core/network.py dosyalarından uyarlanmıştır.
+Cyan içe aktarma yollarını değiştirir, gereksiz ağ testlerini çıkarır ve yeni Wi-Fi profilinde elle bağlantıyı tercih eder.
+Tam Windows sürümü yalnızca kullanıcı isteğiyle ayrı indirilir. Lisans ve telif bilgileri LICENSE.upstream.txt dosyasındadır.
 
 Özgün proje MIT lisanslıdır; lisans metni aşağıdadır:
 

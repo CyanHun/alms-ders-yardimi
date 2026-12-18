@@ -43,48 +43,49 @@
     "fingerprint": "cf217078e61a6410072d25514c66a994d8f6181f28377e570bc726d7534b37a7"
   },
   "kyk-yemek": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "author": "CyanHun",
     "title": "KYK Yemek",
     "license": "MIT",
-    "description": "İl seçerek kahvaltı ve akşam menülerini gör. Kayıtlı günlere çevrimdışı eriş.",
+    "description": "Yurdunu seç, kahvaltı ve akşam menüsünü tarihe göre kaydet, toplu içe aktar. İl geneli menü ayrı ve etiketli gösterilir; kayıtlar çevrimdışı çalışır.",
     "permissions": [
-      "Seçilen ilin menüsünü kykyemek.org üzerinden alır",
-      "İl tercihini ve menüleri yerel olarak saklar"
+      "İl geneli menüyü yalnızca istendiğinde kykyemek.org üzerinden alır",
+      "İl ve yurt tercihini, özel yurt adlarını ve yerel menü kayıtlarını bu cihazda saklar"
     ],
     "accent": "#fbbf24",
     "features": [
-      "81 il arasından yurdunun bulunduğu ili seç.",
-      "Tarih değiştirerek kahvaltı ve akşam yemeğine göz at.",
-      "Son indirilen listeyi çevrimdışı görüntüle. Kaynak kykyemek.org, yurt duyuruları önceliklidir."
+      "İl genelini ve yurt duyurularını ayrı gör.",
+      "Kahvaltı ve akşam listelerini düzenle, birden fazla günü içe aktar.",
+      "Yurt menüleri cihazında saklanır ve çevrimdışı açılır."
     ],
     "source": "https://github.com/CyanHun/alms-ders-yardimi/tree/main/moduller/kyk-yemek",
     "previews": [
       "kyk-yemek.png"
     ],
-    "fingerprint": "19a8c9cbbd5799c5621bfce66ec386de84c635867b175b7c605d8faec3adff32"
+    "fingerprint": "22ac56ea182fb4984287042804e0ed1716ebba2a0a6c0eb979fef712aa4b1722"
   },
   "gsb-pulse": {
-    "version": "1.1.0",
+    "version": "1.2.0",
     "author": "Cyanhun",
     "title": "GSB Pulse",
     "license": "MIT",
-    "description": "KYK / GSB yurt Wi-Fi'ı (wifi.gsb.gov.tr) için tek tıkla bağlantı, canlı kota takibi, günlük bütçe, başka cihazı çıkarma ve arka planda otomatik yeniden bağlanma.",
+    "description": "GSBWIFI modem radarı, elle veya otomatik modem seçimi, portal ve kota takibi. Orijinal Windows uygulamasını ayrı açma.",
     "permissions": [
-      "wifi.gsb.gov.tr portalına bağlanır (başka hiçbir adrese istek göndermez)",
+      "GSB portalına bağlanır. Windows Wi-Fi sinyalini okur ve seçtiğin GSBWIFI erişim noktasına geçer.",
       "T.C. kimlik no ve şifreni Windows Kimlik Bilgisi Yöneticisi'nde saklar",
-      "Kota geçmişini kendi klasörüne yazar"
+      "Kota geçmişini kendi klasörüne yazar",
+      "İsteğinle GitHub’dan UruxUs GSB Pulse 2.1.3 indirir, SHA-256 doğrular ve ayrı uygulama olarak çalıştırır. Kendi ağ ayarlarını ve hizmetlerini kullanır."
     ],
     "accent": "#34d399",
     "features": [
-      "Yurt ağına bağlan ve oturumu yönet.",
-      "Genel ve sosyal medya kotasını ayrı takip et.",
-      "Son yedi günlük ölçümleri CSV olarak indir."
+      "Sinyal gücünü ve kanal yükünü karşılaştır, GSBWIFI modemi seç.",
+      "İsteğe bağlı otomatik seçim ve kota takibi.",
+      "Orijinal GSB Pulse 2.1.3 Windows sürümünü ayrı aç."
     ],
     "source": "https://github.com/CyanHun/alms-ders-yardimi/tree/main/moduller/gsb-pulse",
     "previews": [
       "gsb-pulse.png"
     ],
-    "fingerprint": "2caffd77b2dfa353bcb9d6d09e2d29da92f760178953a5955baaedfba84d247d"
+    "fingerprint": "70a111a75f1a71cb9b934f9388fe640f6866088dce54cd492177e3cf3e4ca89b"
   }
 }

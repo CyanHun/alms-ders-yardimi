@@ -1,14 +1,14 @@
 {
   "id": "kyk-yemek",
   "title": "KYK Yemek",
-  "description": "İl seçerek kahvaltı ve akşam menülerini gör. Kayıtlı günlere çevrimdışı eriş.",
-  "version": "1.0.0",
+  "description": "Yurdunu seç, kahvaltı ve akşam menüsünü tarihe göre kaydet, toplu içe aktar. İl geneli menü ayrı ve etiketli gösterilir; kayıtlar çevrimdışı çalışır.",
+  "version": "1.1.0",
   "author": "CyanHun",
   "license": "MIT",
   "icon": "icon.svg",
   "accent": "#fbbf24",
   "permissions": [
-    "Seçilen ilin menüsünü kykyemek.org üzerinden alır",
-    "İl tercihini ve menüleri yerel olarak saklar"
+    "İl geneli menüyü yalnızca istendiğinde kykyemek.org üzerinden alır",
+    "İl ve yurt tercihini, özel yurt adlarını ve yerel menü kayıtlarını bu cihazda saklar"
   ]
 }

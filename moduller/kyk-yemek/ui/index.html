@@ -1,81 +1,328 @@
 <!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><title>KYK Yemek</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/ui/app.css">
 <style>
 body{background:transparent!important;overflow:auto;display:block;padding:2px 3px 24px}
 body::before{display:none}
+[hidden]{display:none!important}
 main{max-width:1040px;--tone:#fbbf24;--tint:color-mix(in srgb,var(--tone) 12%,var(--surface))}
 [data-theme=aydinlik] main{--tone:#075f79}
 section.card{padding:20px;margin:0 0 16px;min-width:0}
 section h2{font-size:17px;margin:0 0 12px}
+h3{font-size:14px;margin:0 0 8px}
 small,.note{color:var(--muted);font-size:12px}
 label{display:grid;gap:6px;font-weight:600;font-size:12px;min-width:0}
 input,select{width:100%;min-width:0;height:40px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(134px,1fr));gap:12px;align-items:end}
+textarea{width:100%;min-width:0;min-height:130px;resize:vertical;font:inherit;font-size:13px;line-height:1.5;padding:10px 12px;border-radius:10px;border:1px solid var(--line-strong);background:var(--surface);color:inherit;box-sizing:border-box}
+input[type=checkbox]{width:auto;height:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
 .flex{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .space{justify-content:space-between}
 .hero{background:linear-gradient(115deg,var(--tint),var(--surface));border:1px solid var(--line-strong);border-radius:16px;padding:18px 20px;margin-bottom:16px}
 .big{font-size:26px;font-weight:750;letter-spacing:-.6px}
-.tag{color:var(--tone);font-weight:650;background:var(--tint);padding:5px 9px;border-radius:8px;font-size:12px}
-.item{padding:15px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
-.item strong{display:block;margin:4px 0}
-.grow{flex:1;min-width:130px}
-#err{color:var(--bad);margin-bottom:10px}
+.place{font-weight:600;margin-top:4px;overflow-wrap:anywhere}
+.badge{display:inline-flex;align-items:center;font-size:11px;font-weight:750;letter-spacing:.5px;text-transform:uppercase;padding:4px 10px;border-radius:999px}
+.badge.local{color:var(--tone);background:var(--tint);border:1px solid var(--tone)}
+.badge.city{color:var(--muted);border:1px dashed var(--line-strong)}
+.item{padding:13px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:15px}
+.foreign section.card{border-style:dashed}
+.foreign h2::after{content:" · il geneli";color:var(--muted);font-weight:500;font-size:13px}
+.banner{border:1px dashed var(--line-strong);border-radius:12px;padding:10px 14px;margin:0 0 14px;font-size:13px;line-height:1.5}
+.banner.strong{border:1px solid var(--bad);background:color-mix(in srgb,var(--bad) 8%,transparent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;max-height:112px;overflow:auto;margin-top:8px}
+.chip{border:1px solid var(--line-strong);background:transparent;color:inherit;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}
+.chip.on{border-color:var(--tone);color:var(--tone);background:var(--tint);font-weight:650}
 .btn{justify-content:center}
+.btn.danger{color:var(--bad)}
+details>summary{cursor:pointer;font-weight:650;font-size:14px;padding:2px 0}
+details[open]>summary{margin-bottom:12px}
+.out{margin:10px 0 0;padding-left:18px;font-size:13px;line-height:1.6}
+.out.bad{color:var(--bad)}
+.ok{color:var(--good,#22c55e);font-size:13px}
+#err{color:var(--bad);margin-bottom:10px}
 p{line-height:1.6}
+code,pre{font-size:12px}
+pre{white-space:pre-wrap;background:var(--tint);border-radius:10px;padding:10px 12px;margin:8px 0;overflow-wrap:anywhere}
+@media(max-width:560px){section.card{padding:16px}.hero{padding:14px 16px}.big{font-size:21px}.hero>.flex{width:100%}.hero>.flex .btn{flex:1}}
 </style></head>
-<body><main><div role="alert" id="err"></div><section class="card"><div class="grid"><label>Yurdun bulunduğu il<select id="city"><option value="">İl seç</option></select></label><label>Menü tarihi<input type="date" id="day"></label><button class="btn primary" id="refresh">Menüyü yenile</button></div></section>
-<div class="hero flex space"><div><small id="place">YURT MENÜSÜ</small><div id="date" class="big"></div></div><div class="flex"><button class="btn" id="back" aria-label="Önceki gün">‹</button><button class="btn" id="today">Bugün</button><button class="btn" id="forward" aria-label="Sonraki gün">›</button></div></div>
-<p id="warn" class="note"></p><div id="meals" class="two"></div>
-<p class="note" id="source"></p><p class="note">Kaynak bağımsız bir menü sitesidir. Yurdun duyurusu önceliklidir. Alerjenler ve son dakika değişiklikleri için yemekhaneye danış.</p></main>
+<body><main>
+<div role="alert" id="err"></div>
+
+<section class="card">
+  <div class="grid">
+    <label>İl<select id="city"><option value="">İl seç</option></select></label>
+    <label>Yurt<select id="dorm" disabled></select></label>
+    <label>Menü tarihi<input type="date" id="day"></label>
+  </div>
+  <details id="dormTools" style="margin-top:14px" hidden>
+    <summary>Yurdun listede yok mu? Özel yurt adı ekle</summary>
+    <div class="flex">
+      <input id="newDorm" class="grow" maxlength="80" placeholder="Örn. … Öğrenci Yurdu (Kız)" aria-label="Özel yurt adı" style="flex:1;min-width:200px">
+      <button class="btn primary" id="addDorm">Ekle</button>
+      <button class="btn danger" id="delDorm" hidden>Seçili özel yurdu kaldır</button>
+    </div>
+    <p class="note">Yurt adı yalnızca bu cihazda saklanır. Kaldırmak menü kayıtlarını silmez; aynı adı yeniden eklersen geri gelir.</p>
+  </details>
+</section>
+
+<div class="hero flex space">
+  <div><span id="kind" class="badge city">Menü</span><div id="date" class="big"></div><div id="place" class="place note"></div></div>
+  <div class="flex"><button class="btn" id="back" aria-label="Önceki gün">‹</button><button class="btn" id="today">Bugün</button><button class="btn" id="forward" aria-label="Sonraki gün">›</button></div>
+</div>
+
+<p id="empty" class="note">Menüyü görmek için bir il seç.</p>
+
+<!-- Yurt görünümü: yalnızca yerel kayıt -->
+<div id="dormView" hidden>
+  <div id="dormMeals" class="two"></div>
+  <p class="note" id="dormSource"></p>
+
+  <section class="card">
+    <div class="flex space"><h2 id="edTitle">Bu günün menüsünü düzenle</h2><span id="edState" class="ok" role="status"></span></div>
+    <div class="two">
+      <label>Kahvaltı <small>(her satıra bir yemek)</small><textarea id="edMorning" maxlength="5000"></textarea></label>
+      <label>Akşam yemeği <small>(her satıra bir yemek)</small><textarea id="edEvening" maxlength="5000"></textarea></label>
+    </div>
+    <div class="flex" style="margin-top:12px"><button class="btn primary" id="save">Kaydet</button><button class="btn danger" id="remove">Bu günü sil</button></div>
+    <div id="savedBox"><h3 style="margin-top:16px">Kayıtlı günler <small id="savedCount"></small></h3><div id="saved" class="chips"></div></div>
+  </section>
+
+  <section class="card">
+    <details id="importBox">
+      <summary>Toplu içe aktar (çok gün)</summary>
+      <p class="note">Her gün bir tarih satırıyla başlar (<code>GG.AA.YYYY</code> veya <code>YYYY-AA-GG</code>, isteğe bağlı gün adı). Ardından <code>Kahvaltı:</code> ve/veya <code>Akşam:</code> satırları gelir, yemekler virgülle ayrılır. <code>#</code> ile başlayan satırlar yok sayılır. Tek seferde en çok 62 gün.</p>
+      <pre id="sample"></pre>
+      <label>Metin<textarea id="impText" maxlength="60000" style="min-height:180px" spellcheck="false"></textarea></label>
+      <div class="flex" style="margin-top:12px">
+        <button class="btn" id="impSample">Örneği yerleştir</button>
+        <button class="btn" id="impCheck">Doğrula</button>
+        <button class="btn primary" id="impRun">İçe aktar</button>
+        <label class="flex" style="font-weight:500;gap:6px"><input type="checkbox" id="impOverwrite">Kayıtlı günlerin üzerine yaz</label>
+      </div>
+      <div id="impOut" role="status"></div>
+    </details>
+  </section>
+
+  <button class="btn" id="toggleCity" aria-expanded="false" aria-controls="cityBox" style="margin-bottom:16px">İl geneli menüyü ayrıca göster</button>
+</div>
+
+<!-- İl geneli görünüm: yurt verisi değildir -->
+<section id="cityBox" hidden>
+  <div id="cityBanner" class="banner"></div>
+  <div class="flex space" style="margin-bottom:10px"><p id="cityWarn" class="note" style="margin:0"></p><button class="btn" id="refresh">İl menüsünü yenile</button></div>
+  <div id="cityMeals" class="two foreign"></div>
+  <p class="note" id="citySource"></p>
+</section>
+
+<p class="note">Yerel kayıtlar yalnızca bu cihazda tutulur ve sen girdiğin için resmi değildir. İl geneli menü bağımsız bir siteden alınır ve yurduna özel olmayabilir. Yurdun duyurusu önceliklidir; alerjenler ve son dakika değişiklikleri için yemekhaneye danış.</p>
+</main>
 <script>
 "use strict";
 document.documentElement.dataset.theme=parent.document.documentElement.dataset.theme;
 const $=s=>document.querySelector(s);
-function esc(v){const el=document.createElement("span");el.textContent=String(v);return el.innerHTML}
+function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=String(text);return n}
 const trDate=d=>new Date(d+"T12:00:00Z").toLocaleDateString("tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+const shortDate=d=>new Date(d+"T12:00:00Z").toLocaleDateString("tr-TR",{day:"2-digit",month:"2-digit",year:"numeric",timeZone:"UTC"});
+const weekday=d=>new Date(d+"T12:00:00Z").toLocaleDateString("tr-TR",{weekday:"long",timeZone:"UTC"});
+const stamp=s=>new Date(s*1000).toLocaleString("tr-TR",{dateStyle:"short",timeStyle:"short"});
 const local=ts=>new Date(ts+10800000).toISOString().slice(0,16);
+const todayIso=()=>local(Date.now()).slice(0,10);
+const addDays=(d,n)=>new Date(Date.parse(d+"T12:00:00Z")+n*864e5).toISOString().slice(0,10);
 async function api(path,body){
-  const r=await fetch("/api/m/kyk-yemek/"+path,{method:body?"POST":"GET",headers:{"X-App-Token":parent.TOKEN,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
-  const data=await r.json();
-  if(!r.ok||data.ok===false) throw Error(data.error||"İşlem tamamlanamadı.");
+  let r,data;
+  try{r=await fetch("/api/m/kyk-yemek/"+path,{method:body?"POST":"GET",headers:{"X-App-Token":parent.TOKEN,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});data=await r.json()}
+  catch{throw Error("Uygulama sunucusuna ulaşılamadı.")}
+  if(!r.ok||data.ok===false)throw Error(data.error||"İşlem tamamlanamadı.");
   $("#err").textContent="";
   return data;
 }
-window.addEventListener("unhandledrejection",e=>$("#err").textContent=e.reason.message);
+window.addEventListener("unhandledrejection",e=>{$("#err").textContent=e.reason?.message||"Beklenmeyen hata."});
+async function busy(btn,fn){btn.disabled=true;try{return await fn()}finally{btn.disabled=false}}
 
-let report={};
-const date=$("#day"), city=$("#city");
-date.value=local(Date.now()).slice(0,10);
+const city=$("#city"),dorm=$("#dorm"),date=$("#day");
+let presets={},custom={},localDays={},cityReport={},showCity=false,cityLoading=false;
+date.value=todayIso();
+
+function dormList(){return{preset:presets[city.value]||[],own:custom[city.value]||[]}}
+function fillDorms(selected=""){
+  dorm.replaceChildren(new Option("İl geneli (yurt seçilmedi)",""));
+  const{preset,own}=dormList();
+  for(const[label,list]of[["Hazır yurtlar",preset],["Eklediğin yurtlar",own]]){
+    if(!list.length)continue;
+    const g=el("optgroup");g.label=label;
+    for(const name of list)g.append(new Option(name,name));
+    dorm.append(g);
+  }
+  dorm.value=[...preset,...own].includes(selected)?selected:"";
+  dorm.disabled=!city.value;
+}
+
+function mealCards(box,meals,emptyText){
+  box.replaceChildren(...[["morning","Kahvaltı"],["evening","Akşam yemeği"]].map(([key,title])=>{
+    const card=el("section","card");card.append(el("h2",null,title));
+    const list=meals?.[key];
+    if(list?.length)for(const food of list)card.append(el("div","item",food));
+    else card.append(el("p","note",emptyText));
+    return card;
+  }));
+}
+
+function fillEditor(){
+  const e=localDays[date.value];
+  $("#edMorning").value=(e?.morning||[]).join("\n");
+  $("#edEvening").value=(e?.evening||[]).join("\n");
+  $("#edState").textContent="";
+}
+
+function renderSaved(){
+  const keys=Object.keys(localDays).sort();
+  $("#savedCount").textContent=keys.length?"("+keys.length+")":"";
+  $("#saved").replaceChildren(...(keys.length?keys.map(k=>{
+    const b=el("button","chip"+(k===date.value?" on":""),shortDate(k));
+    b.title=trDate(k);b.onclick=()=>{date.value=k;fillEditor();render()};
+    return b;
+  }):[el("span","note","Henüz kayıt yok.")]));
+}
+
+function renderCity(){
+  const inDorm=!!dorm.value, d=date.value;
+  const banner=$("#cityBanner");
+  banner.className="banner"+(inDorm?" strong":"");
+  banner.replaceChildren();
+  if(inDorm){
+    banner.append(el("strong",null,"Bu yurt verisi değildir. "),
+      "Aşağıdaki liste "+city.value+" il geneli kaynağıdır; ",el("strong",null,dorm.value),
+      " yurdunun menüsü farklı olabilir. Yalnızca karşılaştırma için gösterilir.");
+  }else banner.append(el("strong",null,"İl geneli menü. "),"Belirli bir yurda ait değildir; yurduna özel menü için yukarıdan yurt seç veya ekle.");
+  $("#cityWarn").textContent=cityLoading?"İl menüsü alınıyor…":cityReport.warning||"";
+  mealCards($("#cityMeals"),cityReport.days?.[d],cityLoading?"Yükleniyor…":"Bu tarih için il geneli kayıt yok.");
+  $("#citySource").textContent=cityReport.source
+    ?"Kaynak · İl geneli · "+cityReport.source+" · Tarih "+shortDate(d)+(cityReport.time?" · Son erişim "+stamp(cityReport.time):" · Henüz alınamadı")
+    :"";
+}
+
 function render(){
-  if(!date.value)date.value=local(Date.now()).slice(0,10);
-  $("#place").textContent=city.value||"YURT MENÜSÜ";
-  $("#date").textContent=trDate(date.value);
-  $("#warn").textContent=report.warning||"";
-  const meals=report.days?.[date.value];
-  $("#meals").innerHTML=city.value?["morning","evening"].map((key,i)=>
-    `<section class="card"><h2>${i?"Akşam yemeği":"Kahvaltı"}</h2>${meals?.[key]?.map(food=>'<div class="item">'+esc(food)+'</div>').join("")||'<p class="note">Bu tarih için kayıt yok.</p>'}</section>`).join(""):"Menüyü görmek için bir il seç.";
-  $("#source").textContent=report.source?"Kaynak · "+report.source+(report.time?" · Son erişim "+new Date(report.time*1000).toLocaleString("tr-TR"):""):"";
+  if(!date.value)date.value=todayIso();
+  const d=date.value,c=city.value,inDorm=!!dorm.value;
+  $("#date").textContent=trDate(d);
+  $("#empty").hidden=!!c;
+  $("#dormTools").hidden=!c;
+  $("#delDorm").hidden=!(inDorm&&dormList().own.includes(dorm.value));
+  const kind=$("#kind");
+  kind.className="badge "+(inDorm?"local":"city");
+  kind.textContent=!c?"Menü":inDorm?"Yurt menüsü · yerel kayıt":"İl geneli menü";
+  $("#place").textContent=c?c+" · "+(inDorm?dorm.value:"belirli bir yurt değil"):"";
+  $("#dormView").hidden=!(c&&inDorm);
+  $("#cityBox").hidden=!(c&&(!inDorm||showCity));
+  if(c&&inDorm){
+    const e=localDays[d];
+    mealCards($("#dormMeals"),e,"Bu tarih için yerel kayıt yok.");
+    $("#dormSource").textContent=e
+      ?"Kaynak · Yerel kayıt ("+(e.origin==="import"?"toplu içe aktarma":"elle giriş")+") · "+dorm.value+" · Tarih "+shortDate(d)+(e.updated?" · Son düzenleme "+stamp(e.updated):"")
+      :"Kaynak · Yerel kayıt yok · "+dorm.value+" · Tarih "+shortDate(d)+". Aşağıdan ekleyebilirsin.";
+    $("#edTitle").textContent=shortDate(d)+" menüsünü "+(e?"düzenle":"ekle");
+    $("#remove").disabled=!e;
+    renderSaved();
+    const t=$("#toggleCity");
+    t.textContent=showCity?"İl geneli menüyü gizle":"İl geneli menüyü ayrıca göster ("+c+")";
+    t.setAttribute("aria-expanded",String(showCity));
+  }
+  if(!$("#cityBox").hidden)renderCity();
 }
-async function load(refresh=false){
-  report={}; render();
+
+async function loadCity(refresh=false){
   if(!city.value)return;
-  city.disabled=$("#refresh").disabled=true;
-  $("#warn").textContent="Menü alınıyor…";
-  try{report=await api("menu",{city:city.value,refresh})}
-  finally{city.disabled=$("#refresh").disabled=false;render()}
+  cityLoading=true;cityReport={};render();
+  $("#refresh").disabled=true;
+  try{cityReport=await api("menu",{city:city.value,refresh})}
+  finally{cityLoading=false;$("#refresh").disabled=false;render()}
 }
-city.onchange=()=>load();
-date.onchange=render;
-$("#refresh").onclick=()=>load(true);
-$("#back").onclick=()=>{date.stepDown();render()};
-$("#forward").onclick=()=>{date.stepUp();render()};
-$("#today").onclick=()=>{date.value=local(Date.now()).slice(0,10);render()};
+
+async function choose(){
+  showCity=false;cityReport={};localDays={};
+  const r=await api("select",{city:city.value,dorm:dorm.value});
+  localDays=r.days||{};
+  fillEditor();render();
+  if(!dorm.value)await loadCity();
+}
+
+city.onchange=async()=>{fillDorms();if(!city.value){render();return}await choose()};
+dorm.onchange=choose;
+const moved=()=>{fillEditor();render()};
+date.onchange=moved;
+$("#back").onclick=()=>{date.value=addDays(date.value||todayIso(),-1);moved()};
+$("#forward").onclick=()=>{date.value=addDays(date.value||todayIso(),1);moved()};
+$("#today").onclick=()=>{date.value=todayIso();moved()};
+$("#refresh").onclick=()=>loadCity(true);
+$("#toggleCity").onclick=async()=>{
+  showCity=!showCity;render();
+  if(showCity&&cityReport.city!==city.value&&!cityLoading)await loadCity();
+};
+
+$("#addDorm").onclick=()=>busy($("#addDorm"),async()=>{
+  const r=await api("dorm/add",{city:city.value,name:$("#newDorm").value});
+  custom=r.custom||{};fillDorms(r.dorm);$("#newDorm").value="";
+  showCity=false;localDays=r.days||{};fillEditor();render();
+});
+$("#newDorm").onkeydown=e=>{if(e.key==="Enter")$("#addDorm").click()};
+$("#delDorm").onclick=()=>busy($("#delDorm"),async()=>{
+  if(!confirm("\""+dorm.value+"\" listeden kaldırılsın mı? Menü kayıtları silinmez."))return;
+  const r=await api("dorm/remove",{city:city.value,name:dorm.value});
+  custom=r.custom||{};fillDorms("");await choose();
+});
+
+const lines=v=>v.split("\n").map(s=>s.trim()).filter(Boolean);
+$("#save").onclick=()=>busy($("#save"),async()=>{
+  const r=await api("local/save",{city:city.value,dorm:dorm.value,date:date.value,morning:lines($("#edMorning").value),evening:lines($("#edEvening").value)});
+  localDays=r.days||{};fillEditor();render();$("#edState").textContent="Kaydedildi ✓";
+});
+$("#remove").onclick=()=>busy($("#remove"),async()=>{
+  if(!confirm(shortDate(date.value)+" tarihli yerel kayıt silinsin mi?"))return;
+  const r=await api("local/delete",{city:city.value,dorm:dorm.value,date:date.value});
+  localDays=r.days||{};fillEditor();render();$("#edState").textContent="Silindi";
+});
+
+function sampleText(){
+  const a=date.value||todayIso(),b=addDays(a,1);
+  return "# Örnek: yemekleri virgülle ayır\n"+shortDate(a)+" "+weekday(a)+"\nKahvaltı: Haşlanmış yumurta, Beyaz peynir, Siyah zeytin, Domates, Bal\nAkşam: Mercimek çorbası, Tavuk sote, Bulgur pilavı, Ayran\n\n"+b+"\nKahvaltı: Menemen, Kaşar peyniri, Yeşil zeytin, Reçel\nAkşam: Ezogelin çorbası, Kuru fasulye, Pirinç pilavı, Turşu";
+}
+$("#sample").textContent=sampleText();
+$("#importBox").ontoggle=()=>{$("#sample").textContent=sampleText()};
+$("#impSample").onclick=()=>{$("#impText").value=sampleText();$("#impOut").replaceChildren()};
+
+function showImport(r,done){
+  const out=$("#impOut");out.replaceChildren();
+  if(r.errors?.length){
+    out.append(el("p","note","Hiçbir şey kaydedilmedi. Düzeltilmesi gerekenler:"));
+    const ul=el("ul","out bad");for(const m of r.errors)ul.append(el("li",null,m));out.append(ul);return;
+  }
+  const ul=el("ul","out");
+  if(done){
+    ul.append(el("li",null,r.saved.length+" gün kaydedildi"+(r.saved.length?": "+r.saved.map(shortDate).join(", "):"")));
+    if(r.skipped?.length)ul.append(el("li",null,r.skipped.length+" gün zaten kayıtlı olduğu için atlandı: "+r.skipped.map(shortDate).join(", ")));
+  }else{
+    ul.append(el("li",null,"Metin geçerli: "+r.dates.length+" gün ("+r.dates.map(shortDate).join(", ")+")"));
+    if(r.conflicts.length)ul.append(el("li",null,r.conflicts.length+" gün zaten kayıtlı: "+r.conflicts.map(shortDate).join(", ")+(r.overwrite?" — üzerine yazılacak.":" — atlanacak.")));
+  }
+  out.append(ul);
+}
+const importBody=check=>({city:city.value,dorm:dorm.value,text:$("#impText").value,overwrite:$("#impOverwrite").checked,check});
+$("#impCheck").onclick=()=>busy($("#impCheck"),async()=>showImport(await api("local/import",importBody(true)),false));
+$("#impRun").onclick=()=>busy($("#impRun"),async()=>{
+  const r=await api("local/import",importBody(false));
+  showImport(r,!r.errors?.length);
+  if(r.days){localDays=r.days;fillEditor();render()}
+});
+
 (async()=>{
   const data=await api("cities");
+  presets=data.presets||{};custom=data.custom||{};
   for(const name of data.cities)city.add(new Option(name,name));
-  city.value=data.selected||"";
-  await load();
+  city.value=data.cities.includes(data.selected)?data.selected:"";
+  fillDorms(data.dorm);
+  render();
+  if(city.value)await choose();
 })();
 </script></body></html>
