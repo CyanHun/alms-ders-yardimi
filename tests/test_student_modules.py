@@ -10,7 +10,7 @@ from desktop.modules import paket, trust, get
 from test_app_server import _with_server
 
 
-IDS = ("cyan-takvim", "notmatik", "kyk-yemek", "gsb-pulse")
+IDS = ("cyan-takvim", "notmatik", "kyk-yemek", "gsb-pulse", "cyan-pdf", "cyan-burs", "cyan-sinav")
 
 
 def prepare(folder):
@@ -70,6 +70,50 @@ def test_student_modules(tmp_path, monkeypatch):
 
         assert len((await call("kyk-yemek/cities"))["cities"]) == 81
         import sys
+        exam = dict(name="Final", date="2030-01-15", time="14:00", hall="A",
+                    tasks=[dict(text="Konu tekrarı", done=False)])
+        saved = (await call("cyan-sinav/save", dict(exam=exam)))["rows"][0]
+        saved["tasks"][0]["done"] = True
+        await call("cyan-sinav/save", dict(exam=saved))
+        assert (await call("cyan-sinav/list"))["rows"][0]["tasks"][0]["done"]
+        assert not (await call("cyan-sinav/save", dict(action="delete", id=saved["id"])))["rows"]
+        burs = dict(name="Deneme", deadline="2030-01-15", monthly_amount=500,
+                    documents=[dict(name="Belge")])
+        row = (await call("cyan-burs/save", burs))["rows"][0]
+        assert row["monthly_amount"] == 500 and not row["documents"][0]["done"]
+        row["status"] = "Başvuruldu"
+        await call("cyan-burs/save", row)
+        assert (await call("cyan-burs/list"))["rows"][0]["status"] == row["status"]
+        assert not (await call("cyan-burs/save", dict(action="delete", id=row["id"])))["rows"]
+
+        from pypdf import PdfReader, PdfWriter
+        from PIL import Image
+        pdf = sys.modules[get("cyan-pdf").package]
+
+        def read(raw):
+            return [page.mediabox.width for page in PdfReader(io.BytesIO(raw)).pages]
+
+        inputs = []
+        for width in (210, 320):
+            writer = PdfWriter()
+            writer.add_blank_page(width=width, height=600)
+            stream = io.BytesIO()
+            writer.write(stream)
+            inputs.append(stream.getvalue())
+        combined = pdf.convert("merge", inputs, "")
+        assert read(combined) == [210, 320]
+        assert read(pdf.convert("split", [combined], "2,1")) == [320, 210]
+        assert read(pdf.convert("compress", [combined], "")) == [210, 320]
+        for invalid in ("0", "3", "2-1", "", "1,abc"):
+            with pytest.raises(ValueError):
+                pdf.convert("split", [combined], invalid)
+        pics = []
+        for fmt in ("PNG", "JPEG"):
+            stream = io.BytesIO()
+            Image.new("RGB", (80, 60), "white").save(stream, fmt)
+            pics.append(stream.getvalue())
+        assert len(read(pdf.convert("images", pics, ""))) == 2
+
         module = sys.modules[get("kyk-yemek").package]
         preset = dict(city="Nevşehir", dorm="Ürgüp Başhisar Öğrenci Yurdu (Erkek)")
         assert not (await call("kyk-yemek/select", preset))["days"]

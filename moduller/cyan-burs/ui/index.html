@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cyan Burs</title>
+  <link rel="stylesheet" href="/ui/app.css">
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--text);
+      overflow-y: auto;
+      font-family: "Segoe UI", sans-serif;
+    }
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      line-height: 1.2;
+    }
+    .title-group p {
+      margin: 4px 0 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+    }
+    .stat-card {
+      padding: 12px 14px;
+    }
+    .stat-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .stat-value {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .stat-value.accent {
+      color: var(--accent);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .toolbar input,
+    .toolbar select,
+    .form-grid input,
+    .form-grid select,
+    .form-grid textarea {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    .toolbar input:focus,
+    .toolbar select:focus,
+    .form-grid input:focus,
+    .form-grid select:focus,
+    .form-grid textarea:focus {
+      border-color: var(--accent);
+    }
+    .toolbar input[type="search"] {
+      flex: 1 1 220px;
+    }
+    .form-panel {
+      padding: 16px;
+      display: none;
+    }
+    .form-panel.open {
+      display: block;
+    }
+    .form-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .form-header h2 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .field.full {
+      grid-column: 1 / -1;
+    }
+    .field label {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .amount-row {
+      display: grid;
+      grid-template-columns: 1fr 86px;
+      gap: 6px;
+    }
+    .doc-input-row {
+      display: flex;
+      gap: 8px;
+    }
+    .doc-input-row input {
+      flex: 1;
+    }
+    .doc-draft-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .doc-draft-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+    .doc-draft-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .doc-draft-left span {
+      word-break: break-word;
+    }
+    .form-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .alert {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      font-size: 0.88rem;
+    }
+    .alert.show {
+      display: block;
+    }
+    .alert.error {
+      border-color: #ef4444;
+      color: #ef4444;
+    }
+    .alert.info {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 12px;
+    }
+    .burs-card {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .burs-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .burs-title {
+      margin: 0;
+      font-size: 1.02rem;
+      font-weight: 700;
+      word-break: break-word;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      border: 1px solid var(--line);
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .badge.ok { border-color: #10b981; color: #10b981; }
+    .badge.warn { border-color: #f59e0b; color: #f59e0b; }
+    .badge.danger { border-color: #ef4444; color: #ef4444; }
+    .badge.accent { border-color: var(--accent); color: var(--accent); }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.86rem;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+    }
+    .amount-text {
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .countdown {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .countdown.urgent {
+      color: #f59e0b;
+      font-weight: 600;
+    }
+    .countdown.expired {
+      color: #ef4444;
+      font-weight: 600;
+    }
+    .doc-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .doc-box-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .doc-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .doc-check {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.86rem;
+      cursor: pointer;
+    }
+    .doc-check span.done {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+    .notes-box {
+      font-size: 0.85rem;
+      color: var(--muted);
+      white-space: pre-wrap;
+      word-break: break-word;
+      border-top: 1px solid var(--line);
+      padding-top: 8px;
+    }
+    .card-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 6px;
+    }
+    .empty {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .btn.sm {
+      padding: 5px 10px;
+      font-size: 0.82rem;
+    }
+    @media (max-width: 600px) {
+      .wrap { padding: 10px; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="title-group">
+        <h1>Cyan Burs</h1>
+        <p>Burs başvurularınızı, son tarih sayaçlarını ve belgelerinizi tek yerden yönetin.</p>
+      </div>
+      <button type="button" class="btn primary" id="btnNew">+ Yeni Burs Ekle</button>
+    </div>
+
+    <div class="alert" id="alertBox" role="status"></div>
+
+    <div class="stats">
+      <div class="card stat-card">
+        <div class="stat-label">Toplam Başvuru</div>
+        <div class="stat-value" id="statTotal">0</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-label">Kabul Edilen Aylık (TRY)</div>
+        <div class="stat-value accent" id="statAccepted">0 ₺</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-label">7 Gün İçinde Son Tarih</div>
+        <div class="stat-value" id="statUrgent">0</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-label">Tamamlanan Belge</div>
+        <div class="stat-value" id="statDocs">0 / 0</div>
+      </div>
+    </div>
+
+    <div class="card form-panel" id="formPanel">
+      <div class="form-header">
+        <h2 id="formTitle">Yeni Burs Kaydı</h2>
+        <button type="button" class="btn sm" id="btnCloseForm">Kapat</button>
+      </div>
+      <form id="bursForm" novalidate>
+        <input type="hidden" id="fId">
+        <div class="form-grid">
+          <div class="field">
+            <label for="fName">Burs Adı *</label>
+            <input type="text" id="fName" maxlength="140" required placeholder="Örn: KYK Bursu, Vakıf Bursu">
+          </div>
+          <div class="field">
+            <label for="fStatus">Başvuru Durumu</label>
+            <select id="fStatus">
+              <option value="Planlanıyor">Planlanıyor</option>
+              <option value="Hazırlanıyor">Hazırlanıyor</option>
+              <option value="Başvuruldu">Başvuruldu</option>
+              <option value="Mülakat">Mülakat</option>
+              <option value="Kabul Edildi">Kabul Edildi</option>
+              <option value="Reddedildi">Reddedildi</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fDeadline">Son Başvuru Tarihi</label>
+            <input type="date" id="fDeadline">
+          </div>
+          <div class="field">
+            <label for="fAmount">Aylık Tutar</label>
+            <div class="amount-row">
+              <input type="number" id="fAmount" min="0" max="10000000" step="0.01" placeholder="0">
+              <select id="fCurrency" aria-label="Para Birimi">
+                <option value="TRY">TRY</option>
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+              </select>
+            </div>
+          </div>
+          <div class="field full">
+            <label for="fDocInput">Belge Kontrol Listesi</label>
+            <div class="doc-input-row">
+              <input type="text" id="fDocInput" maxlength="120" placeholder="Örn: Transkript, Öğrenci Belgesi">
+              <button type="button" class="btn" id="btnAddDoc">Belge Ekle</button>
+            </div>
+            <div class="doc-draft-list" id="docDraftList"></div>
+          </div>
+          <div class="field full">
+            <label for="fNotes">Notlar</label>
+            <textarea id="fNotes" rows="3" maxlength="2000" placeholder="Başvuru şartları, referans veya mülakat notları..."></textarea>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn" id="btnCancel">Vazgeç</button>
+          <button type="submit" class="btn primary" id="btnSubmit">Kaydet</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="toolbar">
+      <input type="search" id="searchInput" placeholder="Burs adı veya notlarda ara...">
+      <select id="statusFilter" aria-label="Duruma göre filtrele">
+        <option value="ALL">Tüm Durumlar</option>
+        <option value="Planlanıyor">Planlanıyor</option>
+        <option value="Hazırlanıyor">Hazırlanıyor</option>
+        <option value="Başvuruldu">Başvuruldu</option>
+        <option value="Mülakat">Mülakat</option>
+        <option value="Kabul Edildi">Kabul Edildi</option>
+        <option value="Reddedildi">Reddedildi</option>
+      </select>
+    </div>
+
+    <div class="grid" id="listContainer"></div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var API_BASE = "/api/m/cyan-burs";
+      var rows = [];
+      var draftDocs = [];
+
+      var elList = document.getElementById("listContainer");
+      var elFormPanel = document.getElementById("formPanel");
+      var elForm = document.getElementById("bursForm");
+      var elFormTitle = document.getElementById("formTitle");
+      var elAlert = document.getElementById("alertBox");
+      var elDraftList = document.getElementById("docDraftList");
+
+      var elId = document.getElementById("fId");
+      var elName = document.getElementById("fName");
+      var elStatus = document.getElementById("fStatus");
+      var elDeadline = document.getElementById("fDeadline");
+      var elAmount = document.getElementById("fAmount");
+      var elCurrency = document.getElementById("fCurrency");
+      var elDocInput = document.getElementById("fDocInput");
+      var elNotes = document.getElementById("fNotes");
+      var elSearch = document.getElementById("searchInput");
+      var elFilter = document.getElementById("statusFilter");
+
+      function getToken() {
+        try {
+          return (window.parent && window.parent.TOKEN) ? String(window.parent.TOKEN) : "";
+        } catch (_err) {
+          return "";
+        }
+      }
+
+      function showAlert(msg, type) {
+        elAlert.textContent = msg;
+        elAlert.className = "alert show " + (type || "info");
+        clearTimeout(showAlert._t);
+        showAlert._t = setTimeout(function () {
+          elAlert.className = "alert";
+        }, 4000);
+      }
+
+      function apiFetch(path, options) {
+        var opts = options || {};
+        var headers = Object.assign({}, opts.headers || {});
+        var token = getToken();
+        if (token) {
+          headers["X-App-Token"] = token;
+        }
+        if (opts.body && !headers["Content-Type"]) {
+          headers["Content-Type"] = "application/json";
+        }
+        opts.headers = headers;
+        return fetch(API_BASE + path, opts).then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (data) {
+            if (!res.ok) {
+              throw new Error(data.error || ("İstek başarısız (" + res.status + ")"));
+            }
+            return data;
+          });
+        });
+      }
+
+      function formatCurrency(amount, currency) {
+        var num = Number(amount) || 0;
+        var symbols = { TRY: "₺", USD: "$", EUR: "€" };
+        var sym = symbols[currency] || currency || "₺";
+        return num.toLocaleString("tr-TR", { maximumFractionDigits: 2 }) + " " + sym;
+      }
+
+      function getCountdown(dateStr) {
+        if (!dateStr) {
+          return { text: "Son tarih yok", cls: "", days: null };
+        }
+        var parts = String(dateStr).split("-");
+        if (parts.length !== 3) {
+          return { text: dateStr, cls: "", days: null };
+        }
+        var target = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+        var now = new Date();
+        var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        var diff = Math.round((target.getTime() - today.getTime()) / 86400000);
+        if (diff < 0) {
+          return { text: dateStr + " (" + Math.abs(diff) + " gün geçti)", cls: "expired", days: diff };
+        }
+        if (diff === 0) {
+          return { text: dateStr + " (Bugün son gün!)", cls: "urgent", days: 0 };
+        }
+        if (diff <= 7) {
+          return { text: dateStr + " (" + diff + " gün kaldı)", cls: "urgent", days: diff };
+        }
+        return { text: dateStr + " (" + diff + " gün kaldı)", cls: "", days: diff };
+      }
+
+      function statusBadgeClass(status) {
+        if (status === "Kabul Edildi") return "badge ok";
+        if (status === "Reddedildi") return "badge danger";
+        if (status === "Mülakat" || status === "Hazırlanıyor") return "badge warn";
+        if (status === "Başvuruldu") return "badge accent";
+        return "badge";
+      }
+
+      function renderDraftDocs() {
+        elDraftList.textContent = "";
+        draftDocs.forEach(function (doc, idx) {
+          var item = document.createElement("div");
+          item.className = "doc-draft-item";
+
+          var left = document.createElement("label");
+          left.className = "doc-draft-left";
+
+          var cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = Boolean(doc.done);
+          cb.addEventListener("change", function () {
+            draftDocs[idx].done = cb.checked;
+          });
+
+          var span = document.createElement("span");
+          span.textContent = doc.name;
+
+          left.appendChild(cb);
+          left.appendChild(span);
+
+          var delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn sm";
+          delBtn.textContent = "Kaldır";
+          delBtn.addEventListener("click", function () {
+            draftDocs.splice(idx, 1);
+            renderDraftDocs();
+          });
+
+          item.appendChild(left);
+          item.appendChild(delBtn);
+          elDraftList.appendChild(item);
+        });
+      }
+
+      function openForm(record) {
+        if (record) {
+          elFormTitle.textContent = "Burs Kaydını Düzenle";
+          elId.value = record.id || "";
+          elName.value = record.name || "";
+          elStatus.value = record.status || "Planlanıyor";
+          elDeadline.value = record.deadline || "";
+          elAmount.value = record.monthly_amount ? String(record.monthly_amount) : "";
+          elCurrency.value = record.currency || "TRY";
+          elNotes.value = record.notes || "";
+          draftDocs = Array.isArray(record.documents)
+            ? record.documents.map(function (d) {
+                return { id: d.id, name: d.name, done: Boolean(d.done) };
+              })
+            : [];
+        } else {
+          elFormTitle.textContent = "Yeni Burs Kaydı";
+          elForm.reset();
+          elId.value = "";
+          elCurrency.value = "TRY";
+          draftDocs = [];
+        }
+        elDocInput.value = "";
+        renderDraftDocs();
+        elFormPanel.classList.add("open");
+        elName.focus();
+      }
+
+      function closeForm() {
+        elFormPanel.classList.remove("open");
+        elForm.reset();
+        elId.value = "";
+        draftDocs = [];
+        renderDraftDocs();
+      }
+
+      function updateStats() {
+        var acceptedTry = 0;
+        var urgentCount = 0;
+        var doneDocs = 0;
+        var totalDocs = 0;
+
+        rows.forEach(function (r) {
+          if (r.status === "Kabul Edildi" && (r.currency || "TRY") === "TRY") {
+            acceptedTry += Number(r.monthly_amount) || 0;
+          }
+          var cd = getCountdown(r.deadline);
+          if (cd.days !== null && cd.days >= 0 && cd.days <= 7 && r.status !== "Kabul Edildi" && r.status !== "Reddedildi") {
+            urgentCount += 1;
+          }
+          if (Array.isArray(r.documents)) {
+            totalDocs += r.documents.length;
+            r.documents.forEach(function (d) {
+              if (d.done) doneDocs += 1;
+            });
+          }
+        });
+
+        document.getElementById("statTotal").textContent = String(rows.length);
+        document.getElementById("statAccepted").textContent = formatCurrency(acceptedTry, "TRY");
+        document.getElementById("statUrgent").textContent = String(urgentCount);
+        document.getElementById("statDocs").textContent = doneDocs + " / " + totalDocs;
+      }
+
+      function renderList() {
+        updateStats();
+        elList.textContent = "";
+
+        var query = elSearch.value.trim().toLowerCase();
+        var statusVal = elFilter.value;
+
+        var filtered = rows.filter(function (r) {
+          if (statusVal !== "ALL" && r.status !== statusVal) return false;
+          if (!query) return true;
+          var hay = ((r.name || "") + " " + (r.notes || "")).toLowerCase();
+          return hay.indexOf(query) !== -1;
+        });
+
+        if (filtered.length === 0) {
+          var empty = document.createElement("div");
+          empty.className = "card empty";
+          empty.style.gridColumn = "1 / -1";
+          empty.textContent = rows.length === 0
+            ? "Henüz eklenmiş bir burs kaydı yok. Yeni Burs Ekle düğmesiyle başlayabilirsiniz."
+            : "Arama veya filtre kriterlerine uygun kayıt bulunamadı.";
+          elList.appendChild(empty);
+          return;
+        }
+
+        filtered.forEach(function (r) {
+          var card = document.createElement("div");
+          card.className = "card burs-card";
+
+          var head = document.createElement("div");
+          head.className = "burs-head";
+
+          var title = document.createElement("h3");
+          title.className = "burs-title";
+          title.textContent = r.name || "";
+
+          var badge = document.createElement("span");
+          badge.className = statusBadgeClass(r.status);
+          badge.textContent = r.status || "Planlanıyor";
+
+          head.appendChild(title);
+          head.appendChild(badge);
+          card.appendChild(head);
+
+          var meta = document.createElement("div");
+          meta.className = "meta-row";
+
+          var amount = document.createElement("span");
+          amount.className = "amount-text";
+          amount.textContent = formatCurrency(r.monthly_amount, r.currency) + " / ay";
+
+          var cd = getCountdown(r.deadline);
+          var countdown = document.createElement("span");
+          countdown.className = "countdown" + (cd.cls ? " " + cd.cls : "");
+          countdown.textContent = cd.text;
+
+          meta.appendChild(amount);
+          meta.appendChild(countdown);
+          card.appendChild(meta);
+
+          var docs = Array.isArray(r.documents) ? r.documents : [];
+          if (docs.length > 0) {
+            var docBox = document.createElement("div");
+            docBox.className = "doc-box";
+
+            var completed = docs.filter(function (d) { return d.done; }).length;
+            var docHead = document.createElement("div");
+            docHead.className = "doc-box-head";
+            var docLabel = document.createElement("span");
+            docLabel.textContent = "Belgeler";
+            var docRatio = document.createElement("span");
+            docRatio.textContent = completed + " / " + docs.length;
+            docHead.appendChild(docLabel);
+            docHead.appendChild(docRatio);
+            docBox.appendChild(docHead);
+
+            var docList = document.createElement("div");
+            docList.className = "doc-list";
+            docs.forEach(function (d) {
+              var lbl = document.createElement("label");
+              lbl.className = "doc-check";
+
+              var cb = document.createElement("input");
+              cb.type = "checkbox";
+              cb.checked = Boolean(d.done);
+              cb.addEventListener("change", function () {
+                toggleDocument(r.id, d.id);
+              });
+
+              var txt = document.createElement("span");
+              txt.textContent = d.name || "";
+              if (d.done) txt.className = "done";
+
+              lbl.appendChild(cb);
+              lbl.appendChild(txt);
+              docList.appendChild(lbl);
+            });
+            docBox.appendChild(docList);
+            card.appendChild(docBox);
+          }
+
+          if (r.notes) {
+            var notes = document.createElement("div");
+            notes.className = "notes-box";
+            notes.textContent = r.notes;
+            card.appendChild(notes);
+          }
+
+          var actions = document.createElement("div");
+          actions.className = "card-actions";
+
+          var editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "btn sm";
+          editBtn.textContent = "Düzenle";
+          editBtn.addEventListener("click", function () {
+            openForm(r);
+          });
+
+          var delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn sm";
+          delBtn.textContent = "Sil";
+          delBtn.addEventListener("click", function () {
+            deleteRecord(r);
+          });
+
+          actions.appendChild(editBtn);
+          actions.appendChild(delBtn);
+          card.appendChild(actions);
+
+          elList.appendChild(card);
+        });
+      }
+
+      function loadList() {
+        apiFetch("/list", { method: "GET" })
+          .then(function (data) {
+            rows = Array.isArray(data.rows) ? data.rows : [];
+            renderList();
+          })
+          .catch(function (err) {
+            showAlert(err.message || "Kayıtlar yüklenemedi.", "error");
+          });
+      }
+
+      function toggleDocument(rowId, docId) {
+        apiFetch("/save", {
+          method: "POST",
+          body: JSON.stringify({ action: "toggle_doc", id: rowId, doc_id: docId })
+        })
+          .then(function (data) {
+            rows = Array.isArray(data.rows) ? data.rows : rows;
+            renderList();
+          })
+          .catch(function (err) {
+            showAlert(err.message || "Belge durumu güncellenemedi.", "error");
+            loadList();
+          });
+      }
+
+      function deleteRecord(record) {
+        if (!window.confirm("\"" + record.name + "\" kaydını silmek istiyor musunuz?")) {
+          return;
+        }
+        apiFetch("/save", {
+          method: "POST",
+          body: JSON.stringify({ action: "delete", id: record.id })
+        })
+          .then(function (data) {
+            rows = Array.isArray(data.rows) ? data.rows : [];
+            if (elId.value === record.id) closeForm();
+            renderList();
+            showAlert("Kayıt silindi.", "info");
+          })
+          .catch(function (err) {
+            showAlert(err.message || "Kayıt silinemedi.", "error");
+          });
+      }
+
+      function addDraftDocument() {
+        var text = elDocInput.value.trim();
+        if (!text) return;
+        if (draftDocs.length >= 30) {
+          showAlert("En fazla 30 belge eklenebilir.", "error");
+          return;
+        }
+        draftDocs.push({
+          id: "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          name: text.slice(0, 120),
+          done: false
+        });
+        elDocInput.value = "";
+        renderDraftDocs();
+        elDocInput.focus();
+      }
+
+      document.getElementById("btnNew").addEventListener("click", function () {
+        openForm(null);
+      });
+      document.getElementById("btnCloseForm").addEventListener("click", closeForm);
+      document.getElementById("btnCancel").addEventListener("click", closeForm);
+      document.getElementById("btnAddDoc").addEventListener("click", addDraftDocument);
+
+      elDocInput.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          addDraftDocument();
+        }
+      });
+
+      elSearch.addEventListener("input", renderList);
+      elFilter.addEventListener("change", renderList);
+
+      elForm.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var name = elName.value.trim();
+        if (!name) {
+          showAlert("Burs adı zorunludur.", "error");
+          elName.focus();
+          return;
+        }
+        var rawAmount = elAmount.value.trim();
+        var amount = rawAmount === "" ? 0 : Number(rawAmount);
+        if (Number.isNaN(amount) || amount < 0 || amount > 10000000) {
+          showAlert("Aylık tutar 0 ile 10.000.000 arasında olmalıdır.", "error");
+          elAmount.focus();
+          return;
+        }
+
+        var payload = {
+          action: "upsert",
+          id: elId.value.trim() || undefined,
+          name: name,
+          status: elStatus.value,
+          deadline: elDeadline.value.trim(),
+          monthly_amount: amount,
+          currency: elCurrency.value,
+          documents: draftDocs,
+          notes: elNotes.value.trim()
+        };
+
+        apiFetch("/save", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        })
+          .then(function (data) {
+            rows = Array.isArray(data.rows) ? data.rows : [];
+            closeForm();
+            renderList();
+            showAlert("Burs kaydı kaydedildi.", "info");
+          })
+          .catch(function (err) {
+            showAlert(err.message || "Kayıt kaydedilemedi.", "error");
+          });
+      });
+
+      loadList();
+    })();
+  </script>
+</body>
+</html>

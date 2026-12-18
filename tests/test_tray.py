@@ -17,7 +17,7 @@ def test_native_tray(tmp_path):
     import clr
     clr.AddReference("System.Windows.Forms")
     clr.AddReference("System.Drawing")
-    from System.Windows.Forms import Form
+    from System.Windows.Forms import Form, MouseButtons
 
     def create(enabled):
         form = Form()
@@ -27,7 +27,7 @@ def test_native_tray(tmp_path):
         tray = Tray(SimpleNamespace(native=form, destroy=form.Close), server)
         form.Show()
         tray.setup()
-        assert tray.icon is not None
+        assert tray.icon is not None and tray.icon.Visible
         return form, tray
 
     form, tray = create(False)
@@ -45,7 +45,15 @@ def test_native_tray(tmp_path):
     assert form.Visible and not tray.signal.exists()
     form.Close()
     tray.menu.Items[0].PerformClick()
-    assert form.Visible and not tray.icon.Visible
+    assert form.Visible and tray.icon.Visible
+    tray.notice_until = 1
+    tray.poll()
+    assert tray.icon.Visible
+    form.Close()
+    tray.icon_click(None, SimpleNamespace(Button=MouseButtons.Right))
+    assert not form.Visible
+    tray.icon_click(None, SimpleNamespace(Button=MouseButtons.Left))
+    assert form.Visible and tray.icon.Visible
     form.Close()
     tray.menu.Items[4].PerformClick()
     assert form.IsDisposed

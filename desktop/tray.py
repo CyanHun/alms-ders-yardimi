@@ -51,7 +51,8 @@ class Tray:
             self.icon.Icon = Icon.ExtractAssociatedIcon(sys.executable) or SystemIcons.Application
             self.icon.Text = "Cyan Ders Yardımcısı"
             self.icon.ContextMenuStrip = self.menu
-            self.icon.DoubleClick += self.restore
+            self.icon.MouseClick += self.icon_click
+            self.icon.Visible = True
             form.FormClosing += self.closing
             form.FormClosed += self.dispose
             from System.Windows.Forms import Timer
@@ -74,8 +75,6 @@ class Tray:
                 return
             if self.notice_until:
                 self.notice_until = 0
-                if self.window.native.Visible:
-                    self.icon.Visible = False
             monitor = getattr(self.server, "monitor", None)
             if monitor and not monitor.messages.empty():
                 message = monitor.messages.get_nowait()
@@ -135,6 +134,11 @@ class Tray:
         except Exception:
             log.exception("Tepsiye küçültme başarısız")
 
+    def icon_click(self, sender, event):
+        from System.Windows.Forms import MouseButtons
+        if event.Button == MouseButtons.Left:
+            self.restore()
+
     def restore(self, *_):
         from System.Windows.Forms import FormWindowState
         form = self.window.native
@@ -144,7 +148,6 @@ class Tray:
             form.WindowState = FormWindowState.Normal
         form.Activate()
         self.set_idle(False)
-        self.icon.Visible = False
 
     def exit(self, *_):
         self.exiting = True

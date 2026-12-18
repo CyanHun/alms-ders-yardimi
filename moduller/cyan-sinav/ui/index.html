@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cyan Sınav</title>
+<link rel="stylesheet" href="/ui/app.css">
+<style>
+  html, body { background: transparent; }
+  body { margin: 0; padding: 14px; overflow-y: auto; color: var(--text); box-sizing: border-box; }
+  *, *::before, *::after { box-sizing: inherit; }
+  h1 { font-size: 1.25rem; margin: 0; }
+  h2 { font-size: 1rem; margin: 0 0 10px; }
+  .muted { color: var(--muted); }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .stat { padding: 10px 12px; }
+  .stat b { display: block; font-size: 1.35rem; }
+  .stat span { font-size: .8rem; color: var(--muted); }
+  .card { margin-bottom: 12px; }
+  form.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+  form.grid .wide { grid-column: 1 / -1; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: .82rem; color: var(--muted); }
+  input, textarea { font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; }
+  textarea { resize: vertical; min-height: 56px; }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .err:empty {display:none}
+  .err { color: #ef4444; font-size: .85rem; min-height: 1em; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .tabs .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .exam { border-left: 4px solid var(--accent); }
+  .exam.past { opacity: .65; border-left-color: var(--muted); }
+  .exam.soon { border-left-color: #f59e0b; }
+  .exam-top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
+  .exam-title { font-weight: 600; font-size: 1.05rem; word-break: break-word; }
+  .meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: .85rem; color: var(--muted); margin-top: 4px; }
+  .count { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); text-align: right; white-space: nowrap; }
+  .exam.soon .count { color: #f59e0b; }
+  .bar { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 10px 0 4px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+  .prog { font-size: .8rem; color: var(--muted); }
+  .notes { font-size: .85rem; color: var(--muted); margin-top: 6px; white-space: pre-wrap; word-break: break-word; }
+  ul.tasks { list-style: none; padding: 0; margin: 8px 0; }
+  ul.tasks li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  ul.tasks li:last-child { border-bottom: 0; }
+  ul.tasks li span { flex: 1; word-break: break-word; }
+  ul.tasks li.done span { text-decoration: line-through; color: var(--muted); }
+  ul.tasks input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+  .x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 1rem; padding: 2px 6px; border-radius: 6px; }
+  .x:hover { color: #ef4444; }
+  .addtask { display: flex; gap: 6px; }
+  .addtask input { flex: 1; }
+  .row-btns { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .empty { text-align: center; padding: 26px 10px; color: var(--muted); }
+  .hidden { display: none !important; }
+  @media (max-width: 520px) { body { padding: 10px; } .count { text-align: left; } }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <h1>Cyan Sınav</h1>
+      <div class="muted" style="font-size:.85rem">Sınav takvimi, geri sayım ve çalışma planı</div>
+    </div>
+    <button class="btn primary" id="newBtn" type="button">+ Yeni sınav</button>
+  </div>
+
+  <div class="stats">
+    <div class="card stat"><b id="stUpcoming">0</b><span>Yaklaşan sınav</span></div>
+    <div class="card stat"><b id="stNext">—</b><span id="stNextLbl">Sıradaki sınav</span></div>
+    <div class="card stat"><b id="stTasks">0/0</b><span>Tamamlanan görev</span></div>
+  </div>
+
+  <div class="card hidden" id="formCard">
+    <h2 id="formTitle">Yeni sınav</h2>
+    <form class="grid" id="examForm" novalidate autocomplete="off">
+      <label class="wide">Sınav adı *
+        <input id="fName" maxlength="120" required placeholder="Örn. Matematik Vize">
+      </label>
+      <label>Tarih *
+        <input id="fDate" type="date" required>
+      </label>
+      <label>Saat
+        <input id="fTime" type="time">
+      </label>
+      <label>Salon
+        <input id="fHall" maxlength="80" placeholder="Örn. B-204">
+      </label>
+      <label class="wide">Not
+        <textarea id="fNotes" maxlength="500" placeholder="Konular, getirilecekler…"></textarea>
+      </label>
+      <div class="wide err" id="formErr" role="alert"></div>
+      <div class="wide actions">
+        <button class="btn" type="button" id="cancelBtn">Vazgeç</button>
+        <button class="btn primary" type="submit" id="saveBtn">Kaydet</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="tabs" role="group" aria-label="Filtre">
+    <button class="btn" type="button" data-f="upcoming" aria-pressed="true">Yaklaşanlar</button>
+    <button class="btn" type="button" data-f="past" aria-pressed="false">Geçmiş</button>
+    <button class="btn" type="button" data-f="all" aria-pressed="false">Tümü</button>
+  </div>
+
+  <div class="err" id="globalErr" role="alert"></div>
+  <div id="list"></div>
+
+<script>
+(function () {
+  "use strict";
+  var API = "/api/m/cyan-sinav";
+  var rows = [];
+  var filter = "upcoming";
+  var editingId = null;
+  var busy = false;
+
+  function $(id) { return document.getElementById(id); }
+  function token() { try { return (parent && parent.TOKEN) || ""; } catch (e) { return ""; } }
+
+  function el(tag, attrs, children) {
+    var n = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === "text") n.textContent = attrs[k];
+      else if (k === "class") n.className = attrs[k];
+      else if (k.indexOf("on") === 0) n.addEventListener(k.slice(2), attrs[k]);
+      else n.setAttribute(k, attrs[k]);
+    });
+    (children || []).forEach(function (c) { if (c) n.appendChild(c); });
+    return n;
+  }
+
+  function api(path, opts) {
+    opts = opts || {};
+    var headers = { "X-App-Token": token() };
+    if (opts.body) headers["Content-Type"] = "application/json";
+    return fetch(API + path, {
+      method: opts.method || "GET",
+      headers: headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok) throw new Error(d.error || ("Sunucu hatası (" + r.status + ")"));
+        if (!d || !Array.isArray(d.rows)) throw new Error("Beklenmeyen yanıt.");
+        return d.rows;
+      });
+    });
+  }
+
+  function save(body) {
+    if (busy) return Promise.reject(new Error("İşlem sürüyor…"));
+    busy = true;
+    $("globalErr").textContent = "";
+    return api("/save", { method: "POST", body: body })
+      .then(function (r) { rows = r; render(); return r; })
+      .finally(function () { busy = false; });
+  }
+
+  function showErr(e) { $("globalErr").textContent = e.message || String(e); }
+
+  function examDate(e) {
+    var p = e.date.split("-").map(Number);
+    var t = (e.time || "00:00").split(":").map(Number);
+    return new Date(p[0], p[1] - 1, p[2], t[0], t[1]);
+  }
+  function isPast(e) {
+    var d = examDate(e);
+    if (!e.time) d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    return d.getTime() <= Date.now();
+  }
+  function fmtDate(e) {
+    var d = examDate(e);
+    var s = d.toLocaleDateString("tr-TR", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+    return e.time ? s + " · " + e.time : s;
+  }
+  function countdown(e) {
+    var diff = examDate(e).getTime() - Date.now();
+    if (isPast(e)) return "Tamamlandı";
+    if (diff <= 0) return "Bugün";
+    var s = Math.floor(diff / 1000);
+    var g = Math.floor(s / 86400), sa = Math.floor(s % 86400 / 3600), dk = Math.floor(s % 3600 / 60), sn = s % 60;
+    if (g > 0) return g + " gün " + sa + " sa " + dk + " dk";
+    return pad(sa) + ":" + pad(dk) + ":" + pad(sn);
+  }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function progress(e) {
+    var t = e.tasks.length, d = e.tasks.filter(function (x) { return x.done; }).length;
+    return { t: t, d: d, p: t ? Math.round(d * 100 / t) : 0 };
+  }
+  function clone(e) { return JSON.parse(JSON.stringify(e)); }
+
+  function renderStats() {
+    var up = rows.filter(function (e) { return !isPast(e); });
+    $("stUpcoming").textContent = up.length;
+    var next = up[0];
+    $("stNext").textContent = next ? countdown(next) : "—";
+    $("stNextLbl").textContent = next ? next.name : "Sıradaki sınav";
+    var t = 0, d = 0;
+    up.forEach(function (e) { var p = progress(e); t += p.t; d += p.d; });
+    $("stTasks").textContent = d + "/" + t;
+  }
+
+  function examCard(e) {
+    var past = isPast(e);
+    var soon = !past && (examDate(e).getTime() - Date.now()) < 3 * 86400000;
+    var pr = progress(e);
+
+    var list = el("ul", { class: "tasks" });
+    e.tasks.forEach(function (t) {
+      var cb = el("input", { type: "checkbox", "aria-label": "Tamamlandı" });
+      cb.checked = t.done;
+      cb.addEventListener("change", function () {
+        var c = clone(e);
+        c.tasks.forEach(function (x) { if (x.id === t.id) x.done = cb.checked; });
+        save({ action: "upsert", exam: c }).catch(function (err) { cb.checked = !cb.checked; showErr(err); });
+      });
+      list.appendChild(el("li", { class: t.done ? "done" : "" }, [
+        cb,
+        el("span", { text: t.text }),
+        el("button", { class: "x", type: "button", title: "Görevi sil", "aria-label": "Görevi sil", text: "✕",
+          onclick: function () {
+            var c = clone(e);
+            c.tasks = c.tasks.filter(function (x) { return x.id !== t.id; });
+            save({ action: "upsert", exam: c }).catch(showErr);
+          } })
+      ]));
+    });
+
+    var taskInput = el("input", { maxlength: "200", placeholder: "Çalışma görevi ekle (örn. 3. ünite tekrar)" });
+    var addForm = el("form", { class: "addtask", novalidate: "" }, [
+      taskInput,
+      el("button", { class: "btn", type: "submit", text: "Ekle" })
+    ]);
+    addForm.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var v = taskInput.value.trim();
+      if (!v) { taskInput.focus(); return; }
+      if (v.length > 200) { showErr(new Error("Görev en fazla 200 karakter olabilir.")); return; }
+      if (e.tasks.length >= 100) { showErr(new Error("En fazla 100 görev eklenebilir.")); return; }
+      var c = clone(e);
+      c.tasks.push({ text: v, done: false });
+      save({ action: "upsert", exam: c }).catch(showErr);
+    });
+
+    var meta = el("div", { class: "meta" }, [
+      el("span", { text: "📅 " + fmtDate(e) }),
+      e.hall ? el("span", { text: "📍 " + e.hall }) : null
+    ]);
+
+    return el("div", { class: "card exam" + (past ? " past" : "") + (soon ? " soon" : "") }, [
+      el("div", { class: "exam-top" }, [
+        el("div", null, [el("div", { class: "exam-title", text: e.name }), meta]),
+        el("div", { class: "count", "data-cd": e.id, text: countdown(e) })
+      ]),
+      e.notes ? el("div", { class: "notes", text: e.notes }) : null,
+      el("div", { class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pr.p) },
+        [el("i", { style: "width:" + pr.p + "%" })]),
+      el("div", { class: "prog", text: pr.t ? ("Çalışma planı: " + pr.d + "/" + pr.t + " görev · %" + pr.p) : "Henüz çalışma görevi yok" }),
+      list,
+      addForm,
+      el("div", { class: "row-btns" }, [
+        el("button", { class: "btn", type: "button", text: "Düzenle", onclick: function () { openForm(e); } }),
+        el("button", { class: "btn", type: "button", text: "Sil", onclick: function () {
+          if (!confirm("“" + e.name + "” sınavı silinsin mi?")) return;
+          save({ action: "delete", id: e.id }).catch(showErr);
+        } })
+      ])
+    ]);
+  }
+
+  function render() {
+    renderStats();
+    var box = $("list");
+    box.textContent = "";
+    var items = rows.filter(function (e) {
+      if (filter === "upcoming") return !isPast(e);
+      if (filter === "past") return isPast(e);
+      return true;
+    });
+    if (filter === "past") items = items.slice().reverse();
+    if (!items.length) {
+      box.appendChild(el("div", { class: "card empty", text:
+        filter === "past" ? "Geçmiş sınav yok." : "Henüz sınav eklenmedi. “+ Yeni sınav” ile başlayın." }));
+      return;
+    }
+    items.forEach(function (e) { box.appendChild(examCard(e)); });
+  }
+
+  function tick() {
+    renderStats();
+    var nodes = document.querySelectorAll("[data-cd]");
+    Array.prototype.forEach.call(nodes, function (n) {
+      var id = n.getAttribute("data-cd");
+      var e = rows.filter(function (r) { return r.id === id; })[0];
+      if (e) n.textContent = countdown(e);
+    });
+  }
+
+  function openForm(e) {
+    editingId = e ? e.id : null;
+    $("formTitle").textContent = e ? "Sınavı düzenle" : "Yeni sınav";
+    $("fName").value = e ? e.name : "";
+    $("fDate").value = e ? e.date : "";
+    $("fTime").value = e ? e.time : "";
+    $("fHall").value = e ? e.hall : "";
+    $("fNotes").value = e ? (e.notes || "") : "";
+    $("formErr").textContent = "";
+    $("formCard").classList.remove("hidden");
+    $("formCard").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("fName").focus();
+  }
+  function closeForm() { $("formCard").classList.add("hidden"); editingId = null; }
+
+  function validDate(s) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    var p = s.split("-").map(Number), d = new Date(p[0], p[1] - 1, p[2]);
+    return d.getFullYear() === p[0] && d.getMonth() === p[1] - 1 && d.getDate() === p[2];
+  }
+
+  $("examForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var name = $("fName").value.trim(), date = $("fDate").value, time = $("fTime").value,
+        hall = $("fHall").value.trim(), notes = $("fNotes").value.trim();
+    var err = "";
+    if (!name) err = "Sınav adı boş olamaz.";
+    else if (name.length > 120) err = "Sınav adı en fazla 120 karakter olabilir.";
+    else if (!validDate(date)) err = "Geçerli bir tarih seçin.";
+    else if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) err = "Saat geçersiz.";
+    else if (hall.length > 80) err = "Salon en fazla 80 karakter olabilir.";
+    else if (notes.length > 500) err = "Not en fazla 500 karakter olabilir.";
+    if (err) { $("formErr").textContent = err; return; }
+
+    var base = editingId ? rows.filter(function (r) { return r.id === editingId; })[0] : null;
+    var exam = { name: name, date: date, time: time, hall: hall, notes: notes, tasks: base ? clone(base).tasks : [] };
+    if (editingId) exam.id = editingId;
+    $("saveBtn").disabled = true;
+    save({ action: "upsert", exam: exam })
+      .then(closeForm)
+      .catch(function (e) { $("formErr").textContent = e.message; })
+      .finally(function () { $("saveBtn").disabled = false; });
+  });
+
+  $("newBtn").addEventListener("click", function () { openForm(null); });
+  $("cancelBtn").addEventListener("click", closeForm);
+  Array.prototype.forEach.call(document.querySelectorAll(".tabs .btn"), function (b) {
+    b.addEventListener("click", function () {
+      filter = b.getAttribute("data-f");
+      Array.prototype.forEach.call(document.querySelectorAll(".tabs .btn"), function (x) {
+        x.setAttribute("aria-pressed", x === b ? "true" : "false");
+      });
+      render();
+    });
+  });
+
+  api("/list").then(function (r) { rows = r; render(); }).catch(function (e) { render(); showErr(e); });
+  setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>

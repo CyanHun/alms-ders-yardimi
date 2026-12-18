@@ -330,8 +330,8 @@ function renderSettings() {
     ? `Otomatik tekrar sınırı ${st.ramLimit || st.slotCount} / ${st.slotCount}. Canlı dersler korunur. Bellek rahatlayınca sınır kademeli yükselir.`
     : "Bellek azaldığında eşzamanlı tekrar sayısını azaltır. En az bir bölme kullanılabilir kalır.";
   $("#tray-hint").textContent = st.closeToTray
-    ? "Çarpı pencereyi gizler, dersler devam eder. Tepsi simgesine çift tıklayarak aç veya sağ tıklayıp Çık’ı seç."
-    : "Çarpı uygulamayı tamamen kapatır. Sistem tepsisinde çalışmaz.";
+    ? "Çarpı pencereyi gizler, dersler devam eder. Tepsi simgesine tıklayarak aç veya sağ tıklayıp Çık’ı seç."
+    : "Çarpı uygulamayı tamamen kapatır. Tepsi simgesi Cyan açık kaldığı sürece görünür.";
   for (const [id, key] of [["#s-start", "startLogin"], ["#s-notify", "notifications"], ["#s-ram", "smartRam"], ["#s-tray", "closeToTray"], ["#s-autonext", "autoNext"], ["#s-autolive", "autoLive"], ["#s-show", "showWindows"]]) $(id).checked = !!st[key];
   if (document.activeElement !== $("#s-margin")) $("#s-margin").value = st.marginPct;
 }

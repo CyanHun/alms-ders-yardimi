@@ -15,7 +15,7 @@ datas = [(os.path.join(ROOT, "desktop", "ui"), os.path.join("desktop", "ui"))]
 datas += collect_data_files("webview")      # pywebview'in arayuz betikleri
 datas += collect_data_files("playwright")   # Playwright surucusu (node + paket); tarayici degil
 
-hidden = ["decimal", "html", "html.entities"]
+hidden = ["pypdf", "PIL.Image", "PIL.ImageOps", "PIL.PdfImagePlugin", "PIL.JpegImagePlugin", "PIL.PngImagePlugin", "decimal", "html", "html.entities"]
 hidden += collect_submodules("keyring.backends")   # Windows Kimlik Bilgisi Yoneticisi (WinVault)
 hidden += collect_submodules("webview.platforms")  # WebView2 (edgechromium)
 hidden += ["clr", "pythonnet"]
@@ -35,7 +35,7 @@ a = Analysis(
     pathex=[ROOT],
     datas=datas,
     hiddenimports=hidden,
-    excludes=["tkinter", "matplotlib", "numpy", "PIL", "pytest"],
+    excludes=["tkinter", "matplotlib", "numpy", "pytest"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

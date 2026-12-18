@@ -1,0 +1,14 @@
+{
+  "id": "cyan-burs",
+  "version": "1.0.0",
+  "author": "CyanHun",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "description": "Burs başvurularınızı, son tarih sayaçlarını, aylık tutarları, belge kontrol listelerini ve kişisel notlarınızı yerel olarak takip edin.",
+  "permissions": [
+    "Burs başvurularını ve belge listesini bu bilgisayarda saklar",
+    "Bildirimler açıksa başvuru süresi dolmadan 7 gün ve 1 gün önce, ayrıca son gün hatırlatır"
+  ],
+  "title": "Cyan Burs",
+  "accent": "#34d399"
+}

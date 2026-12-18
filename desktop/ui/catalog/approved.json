@@ -65,7 +65,7 @@
     "fingerprint": "22ac56ea182fb4984287042804e0ed1716ebba2a0a6c0eb979fef712aa4b1722"
   },
   "gsb-pulse": {
-    "version": "1.2.0",
+    "version": "1.2.1",
     "author": "Cyanhun",
     "title": "GSB Pulse",
     "license": "MIT",
@@ -78,14 +78,79 @@
     ],
     "accent": "#34d399",
     "features": [
-      "Sinyal gücünü ve kanal yükünü karşılaştır, GSBWIFI modemi seç.",
-      "İsteğe bağlı otomatik seçim ve kota takibi.",
+      "Modemleri tek satırda özetle, ayrıntılar için listeyi aç.",
+      "GSBWIFI modemini elle seç veya otomatik seçimi aç.",
       "Orijinal GSB Pulse 2.1.3 Windows sürümünü ayrı aç."
     ],
     "source": "https://github.com/CyanHun/alms-ders-yardimi/tree/main/moduller/gsb-pulse",
     "previews": [
       "gsb-pulse.png"
     ],
-    "fingerprint": "70a111a75f1a71cb9b934f9388fe640f6866088dce54cd492177e3cf3e4ca89b"
+    "fingerprint": "ccc565c10bb6451d051faa7a6795e33317d074f52808d20f8875bb1b785a4742"
+  },
+  "cyan-burs": {
+    "version": "1.0.0",
+    "author": "CyanHun",
+    "title": "Cyan Burs",
+    "license": "MIT",
+    "description": "Burs başvurularınızı, son tarih sayaçlarını, aylık tutarları, belge kontrol listelerini ve kişisel notlarınızı yerel olarak takip edin.",
+    "permissions": [
+      "Burs başvurularını ve belge listesini bu bilgisayarda saklar",
+      "Bildirimler açıksa başvuru süresi dolmadan 7 gün ve 1 gün önce, ayrıca son gün hatırlatır"
+    ],
+    "accent": "#34d399",
+    "features": [
+      "Başvuruların durumunu, aylık tutarı ve gereken belgeleri takip et.",
+      "Cyan açıkken son 7 gün, son 1 gün ve son gün bildirimleri al.",
+      "Burs kayıtlarını elle oluştur ve düzenle."
+    ],
+    "source": "https://github.com/CyanHun/alms-ders-yardimi/tree/main/moduller/cyan-burs",
+    "previews": [
+      "cyan-burs.png"
+    ],
+    "fingerprint": "0b03bf8e418ebbf098474a3be6693a5ac9261f481d19d9f971853d3abd26ac16"
+  },
+  "cyan-sinav": {
+    "version": "1.0.0",
+    "author": "CyanHun",
+    "title": "Cyan Sınav",
+    "license": "MIT",
+    "description": "Sınavlarını tarih, saat ve salon bilgisiyle kaydet; geri sayımı izle, her sınav için çalışma planı görevleri ekleyip tamamla ve ilerlemeni yaklaşan sınavlar listesinde gör.",
+    "permissions": [
+      "Sınav takvimini ve çalışma görevlerini bu bilgisayarda saklar"
+    ],
+    "accent": "#a78bfa",
+    "features": [
+      "Sınavın gününü, saatini ve salonunu kaydet.",
+      "Sınav başına görev listesi oluştur ve ilerlemeyi gör.",
+      "Yaklaşan ve geçmiş sınavları filtrele."
+    ],
+    "source": "https://github.com/CyanHun/alms-ders-yardimi/tree/main/moduller/cyan-sinav",
+    "previews": [
+      "cyan-sinav.png"
+    ],
+    "fingerprint": "41a44e350bbd0779fd8d798da19ad1fde6f55cd3154204e30b71ca9a720173e7"
+  },
+  "cyan-pdf": {
+    "version": "1.0.0",
+    "author": "CyanHun",
+    "title": "Cyan PDF",
+    "license": "MIT",
+    "description": "PDF birleştir, sayfaları ayır, sıkıştır ve fotoğrafları PDF’ye dönüştür.",
+    "permissions": [
+      "Seçtiğin PDF ve görselleri bilgisayarında işler",
+      "Yeni belgeleri İndirilenler içindeki Cyan PDF klasörüne kaydeder"
+    ],
+    "accent": "#fb7185",
+    "features": [
+      "PDF dosyalarını sırala, birleştir veya belirli sayfaları çıkar.",
+      "Kayıpsız sıkıştırmayı dene veya JPG ve PNG dosyalarını PDF yap.",
+      "Cyan 0.8.11 ve üstü gerekir. Toplam 20 MB ve 500 sayfa sınırı vardır."
+    ],
+    "source": "https://github.com/CyanHun/alms-ders-yardimi/tree/main/moduller/cyan-pdf",
+    "previews": [
+      "cyan-pdf.png"
+    ],
+    "fingerprint": "d2bab4231fa8c692181225291e216f7ab6588f2700980026ffb897faf7eed2f9"
   }
 }

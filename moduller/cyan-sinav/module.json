@@ -1,0 +1,13 @@
+{
+  "id": "cyan-sinav",
+  "version": "1.0.0",
+  "author": "CyanHun",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "description": "Sınavlarını tarih, saat ve salon bilgisiyle kaydet; geri sayımı izle, her sınav için çalışma planı görevleri ekleyip tamamla ve ilerlemeni yaklaşan sınavlar listesinde gör.",
+  "permissions": [
+    "Sınav takvimini ve çalışma görevlerini bu bilgisayarda saklar"
+  ],
+  "title": "Cyan Sınav",
+  "accent": "#a78bfa"
+}

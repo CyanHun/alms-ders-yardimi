@@ -43,6 +43,8 @@
   .modem {border-top:1px solid var(--line);padding:12px 0}
   .modem meter {width:100%;max-width:185px;accent-color:#34d399}
   #report {color:var(--muted);font-size:13px}
+#apList>summary{cursor:pointer;background:var(--surface-2);padding:12px 14px;border-radius:10px;color:var(--accent);font-weight:600}
+#aps{max-height:min(48vh,420px);overflow:auto;scrollbar-gutter:stable}
 </style>
 </head>
 <body>
@@ -52,7 +54,7 @@
 <button class="btn" id="original">Tam sürümü aç ↗</button>
 <button class="btn primary" id="scan">Modemleri tara</button></header>
 <div id="report" role="status">Tarama yaparak sinyal gücünü, kanalı ve modem puanını karşılaştır.</div>
-<div id="aps" hidden></div>
+<details id="apList" hidden><summary id="apSummary"></summary><div id="aps"></div></details>
 <details><summary>Orijinal GSB Pulse 2.1.3</summary><small>UruxUs tarafından yayımlanan Windows sürümü. DNS, WARP, hız testi ve zamanlayıcı ayrı pencerede açılır. İlk açılışta GitHub’dan 26,5 MB indirilir ve dosya özeti doğrulanır. Cyan hesap bilgilerini aktarmaz. Tam sürüm çalışırken Cyan’ın otomatik bağlantısı duraklar.</small></details>
 </section></div>
 <div class="wrap" id="root"><div class="card muted">Yükleniyor…</div></div>
@@ -149,7 +151,7 @@ function render() {
     html += `<div class="quotas" style="margin-top:16px">${pkgCard("Genel kota", s.primary, D.warnPercent, D.todayUsedMb)}${pkgCard("Sosyal medya kotası", s.social, D.warnPercent, null)}</div>`;
     html += `<div class="card"><h2>Kota geçmişi</h2>${spark(hist)}</div>`;
   } else if (hist.length > 1) html += `<div class="card" style="margin-top:16px"><h2>Kota geçmişi</h2>${spark(hist)}</div>`;
-  html += `<p class="fine">GSB Pulse modülü sadece wifi.gsb.gov.tr portalına bağlanır. Esinlenilen proje: UruxUs/gsb-pulse (MIT).</p>`;
+  html += `<p class="fine">Portal işlemleri wifi.gsb.gov.tr üzerinden yapılır. Tam sürüm GitHub’dan indirilir. UruxUs/gsb-pulse (MIT).</p>`;
   if (days.length) html += `<section class="card" style="margin-top:16px">
     <div class="row"><h2>Son 7 gün · Kullanım</h2><button class="btn" id="report-csv">CSV indir</button></div>
     <table style="width:100%;text-align:left;line-height:2"><thead><tr><th>Tarih</th><th>Genel</th><th>Sosyal</th></tr></thead>
@@ -203,7 +205,9 @@ async function radar(action,bssid){
     report.textContent=(response.message?response.message+' · ':'')+(d.aps.length?
        d.aps.length+' modem · En yüksek puan önce · Otomatik seçim '+(d.auto?'açık':'kapalı'):
        d.error||'GSBWIFI bulunamadı. Wi-Fi ve Windows konum izinlerini kontrol et.');
-    list.hidden=!d.aps.length;
+    $('#apList').hidden=!d.aps.length;
+    const current=d.aps.find(a=>a.is_current);
+    $('#apSummary').textContent='Modemler ('+d.aps.length+')'+(current?' · Bağlı '+current.band+' · Sinyal %'+current.signal:'');
     list.innerHTML=d.aps.map((a,i)=>`<div class="modem"><div><b>${esc(a.band||'GSBWIFI')} · Kanal ${esc(a.channel||'—')}</b>
       <small>${esc(a.bssid)} ${i===0?' · En iyi puan':''}</small></div>
       <div><b>${esc(a.score)}/100</b> · Sinyal %${esc(a.signal)}<br><meter value="${Number(a.signal)}" max="100"></meter>

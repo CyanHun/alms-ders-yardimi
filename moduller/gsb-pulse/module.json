@@ -1,7 +1,7 @@
 {
   "id": "gsb-pulse",
   "title": "GSB Pulse",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "Cyanhun",
   "description": "GSBWIFI modem radarı, elle veya otomatik modem seçimi, portal ve kota takibi. Orijinal Windows uygulamasını ayrı açma.",
   "icon": "icon.svg",

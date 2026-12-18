@@ -1,0 +1,67 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><link rel="stylesheet" href="/ui/app.css">
+<style>
+body{background:transparent!important;overflow:auto;padding:2px}body:before{display:none}
+main{max-width:980px;display:grid;gap:16px}
+#tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
+#tools button{font:inherit;color:var(--text);text-align:left;cursor:pointer;display:grid;gap:8px;padding:16px}
+#tools button[aria-pressed=true],#drop.over{border-color:var(--accent);background:#06b6d418}
+#tools strong{color:var(--accent);font-size:22px}
+small,#note{color:var(--muted);line-height:1.6}
+#drop{display:grid;place-items:center;gap:10px;border:1px dashed var(--accent);padding:34px 15px;border-radius:14px;text-align:center;background:#06b6d407;cursor:pointer}
+#queue div,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
+#queue span,#note{flex:1;overflow-wrap:anywhere}
+#queue button{padding:4px 10px;min-height:30px}
+#selection{margin:16px 0}#selection input{width:100%;margin-top:6px}
+#result{overflow-wrap:anywhere;color:var(--accent)}
+</style>
+<main>
+<nav id="tools"></nav>
+<section class="card">
+<label id="drop"><input type="file" hidden multiple id="files"><b id="hint"></b><span class="btn">Dosya seç</span><small>Dosyaları buraya da bırakabilirsin · Toplam 20 MB</small></label>
+<div id="queue"></div>
+<div id="selection" hidden><label>Alınacak sayfalar<input id="pages" placeholder="1-3, 5, 8-10"></label></div>
+<p id="result" role="status"></p>
+<footer><span id="note">Dosyalar cihazında işlenir. Çıktı İndirilenler / Cyan PDF klasörüne kaydedilir.</span><button class="btn" id="folder">Klasörü aç</button><button class="btn primary" id="run" disabled>PDF oluştur</button></footer>
+</section></main>
+<script>
+const $=id=>document.getElementById(id);
+let files=[],mode='merge',busy=false;
+const tools={merge:['⊕','Birleştir','Birden fazla PDF’yi sırala ve birleştir'],split:['✂','Sayfa ayır','Seçtiğin sayfaları yeni bir PDF’ye aktar'],compress:['⇲','Sıkıştır','Görüntü kalitesini koruyarak boyutu azalt'],images:['▧','Görselden PDF','JPG ve PNG görsellerini sırayla PDF’ye dönüştür']};
+for(const [key,[icon,label]] of Object.entries(tools)){
+ const b=document.createElement('button');b.className='card';b.id=key;b.innerHTML='<strong>'+icon+'</strong><b>'+label+'</b>';
+ b.onclick=()=>{if(busy)return;if(key!==mode){files=[];$('result').textContent=''}mode=key;render()};$('tools').append(b)
+}
+function render(){
+ for(const key of Object.keys(tools))$(key).setAttribute('aria-pressed',String(key===mode));
+ $('hint').textContent=tools[mode][2];$('selection').hidden=mode!=='split';
+ $('files').accept=mode==='images'?'.jpg,.jpeg,.png':'.pdf';$('files').multiple=['merge','images'].includes(mode);
+ $('queue').replaceChildren();
+ files.forEach((file,i)=>{
+ const row=document.createElement('div'),name=document.createElement('span');
+ name.textContent=(i+1)+'. '+file.name+' · '+Math.ceil(file.size/1024)+' KB';row.append(name);
+ for(const [label,step] of [['↑',-1],['↓',1],['Kaldır',0]]){
+ const b=document.createElement('button');b.className='btn';b.textContent=label;b.disabled=busy||!files[i+step];
+ b.onclick=()=>{if(step)[files[i],files[i+step]]=[files[i+step],files[i]];else files.splice(i,1);render()};row.append(b)}
+ $('queue').append(row)});
+ $('run').disabled=busy||files.length<(mode==='merge'?2:1);
+}
+function add(list){
+ if(busy||!list.length)return;
+ const next=$('files').multiple?files.concat([...list]):[...list];
+ if(next.length>($('files').multiple?30:1)||next.reduce((n,f)=>n+f.size,0)>20971520){$('result').textContent='Dosya sayısını veya boyutunu azalt.';return}
+ files=next;$('result').textContent='';render()
+}
+$('files').onchange=e=>{add(e.target.files);e.target.value=''};
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};
+$('drop').ondragleave=()=>$('drop').classList.remove('over');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').ondragleave();add(e.dataTransfer.files)};
+async function call(path,body){
+ try{const res=await fetch('/api/m/cyan-pdf/'+path,{method:'POST',headers:{'X-App-Token':parent.TOKEN},body});
+ const d=await res.json();if(d.message||d.error)$('result').textContent=d.message||d.error}
+ catch{$('result').textContent='İşlem tamamlanamadı. Dosyaları kontrol et.'}
+}
+$('folder').onclick=()=>call('folder');
+$('run').onclick=async()=>{busy=true;render();$('result').textContent='İşleniyor…';const data=new FormData();
+ files.forEach(f=>data.append('file',f));await call('process?mode='+mode+'&pages='+encodeURIComponent($('pages').value),data);busy=false;render()};
+render()
+</script></html>
