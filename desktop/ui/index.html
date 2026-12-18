@@ -205,10 +205,16 @@
           <b class="big" id="s-slots-val">–</b>
           <button class="btn" id="s-slots-suggest">Önerileni kullan</button>
         </div>
+        <label class="switch"><input type="checkbox" id="s-ram"><span></span>
+          <div><b>Akıllı RAM yönetimi</b><small id="ram-hint">Bellek azaldığında eşzamanlı tekrar sayısını azaltır.</small></div></label>
         <p id="performance"></p><p class="muted" id="s-sys"></p>
       </div>
       <div class="card">
         <h2>Pencere davranışı</h2>
+        <label class="switch"><input type="checkbox" id="s-start"><span></span>
+          <div><b>Windows açıldığında tepside başlat</b><small>Oturum açınca Cyan arka planda başlar. Masaüstü simgesiyle pencereyi açabilirsin.</small></div></label>
+        <label class="switch"><input type="checkbox" id="s-notify"><span></span>
+          <div><b>Windows bildirimleri</b><small>Ders tamamlanınca, ağ bağlantısı kesilince veya yeni sürüm çıkınca bildir.</small></div></label>
         <label class="switch"><input type="checkbox" id="s-tray"><span></span>
           <div><b>Çarpıya basınca sistem tepsisine küçült</b><small id="tray-hint">Kapalıyken çarpı uygulamadan çıkar.</small></div></label>
       </div>
@@ -219,7 +225,8 @@
         <label class="switch"><input type="checkbox" id="s-autolive"><span></span>
           <div><b>Canlı derse otomatik gir</b><small>Ders saati gelince (2 dk önce) ya da ALMS canlı listesinde görününce.</small></div></label>
         <label class="switch"><input type="checkbox" id="s-show"><span></span>
-          <div><b>Ders pencerelerini göster</b><small>Açıkken her ders ayrı bir Microsoft Edge penceresinde açılır (görev çubuğunda görünür). Kapalıyken dersler görünmeden oynar; ALMS'de sayıldığı doğrulandı.</small></div></label>
+          <div><b>Ders pencerelerini göster</b><small>Dersi başlatmak için Dersler’den bir kayıt aç. Açıkken oynatıcıyı görev çubuğunda Edge veya Chrome altında bulabilirsin (Alt+Tab). Ses kapalıdır. Kapalıyken ilerlemeyi Bölmeler’den takip et.</small></div></label>
+        <button class="btn" id="s-apply-mode" hidden>Pencere değişikliğini şimdi uygula</button>
         <div class="setting-block">
           <div class="row"><label for="s-margin"><b>Ders yüzdesi payı</b></label>
             <input type="number" id="s-margin" min="0" max="30" step="1" class="num"> <span>%</span>

@@ -139,6 +139,7 @@ def diagnose() -> bool:
 
 def main():
     ap = argparse.ArgumentParser(description="Cyan Ders Yardımcısı")
+    ap.add_argument("--startup", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--health-check", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--demo", action="store_true", help="sahte verilerle çalış")
     ap.add_argument("--tarayici", action="store_true", help="pencere yerine varsayılan tarayıcıda aç")
@@ -172,9 +173,13 @@ def main():
     from .single_instance import already_running, message_box
     lock_dir = os.path.join(default_folder(), "demo") if args.demo else default_folder()
     lock = already_running(lock_dir)
+    from .background import signal_path
+    signal = signal_path(lock_dir)
     if lock is None:
-        message_box("Cyan Ders Yardımcısı zaten açık.\n\nGörev çubuğundaki pencereyi kullanın.")
+        if not args.startup:
+            signal.touch()
         return
+    signal.unlink(missing_ok=True)
 
     # Onceden indirilip dogrulanmis bir guncelleme varsa once onu kur (kurulum uygulamayi yeniden acar)
     if not args.demo and getattr(sys, "frozen", False) and not os.getenv("CYAN_SAFE_MODE"):
@@ -220,6 +225,8 @@ def main():
             backend.server.folder_picker = pick_folder
             from .tray import Tray
             tray = Tray(window, backend.server)
+            tray.signal = signal
+            tray.start_hidden = args.startup and not os.getenv("CYAN_SAFE_MODE")
             window.events.shown += tray.attach
             backend.server.request_quit = tray.quit_for_update
             webview.start()

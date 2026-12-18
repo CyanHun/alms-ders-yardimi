@@ -77,6 +77,7 @@ class Engine:
         self.courses: List[Dict[str, str]] = storage.load_courses(client.username)
         self.last_scan_ts = 0.0
         self.last_sync_ts = 0.0
+        self.ram_limit = None
         self.auto_next = bool(st.get("autoNext", True))
         self.auto_live = bool(st.get("autoLive", False))
         self.margin_pct = float(st.get("marginPct", 0.0))
@@ -374,6 +375,8 @@ class Engine:
         cands = replay_candidates(self.cached_lessons, self.open_activity_ids(), self.cooldown, time.time())
         opened = []
         for s in self.slot_ids:
+            if self.ram_limit and sum(v["active"] for v in self.slots.values()) >= self.ram_limit:
+                break
             if self.slots[s]["active"]:
                 continue
             # Acilamayan ders olursa (or. Perculus linki uretilemedi) siradakini dene

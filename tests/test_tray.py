@@ -13,7 +13,7 @@ def test_course_rows():
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="WinForms")
-def test_native_tray():
+def test_native_tray(tmp_path):
     import clr
     clr.AddReference("System.Windows.Forms")
     clr.AddReference("System.Drawing")
@@ -39,6 +39,11 @@ def test_native_tray():
     tray.refresh()
     tray.refresh()
     assert tray.summary.DropDownItems[0].Text == "Test   %100 (1/1)"
+    tray.signal = tmp_path / "show-window.request"
+    tray.signal.touch()
+    tray.poll()
+    assert form.Visible and not tray.signal.exists()
+    form.Close()
     tray.menu.Items[0].PerformClick()
     assert form.Visible and not tray.icon.Visible
     form.Close()

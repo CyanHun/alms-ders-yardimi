@@ -127,7 +127,8 @@ function renderOzet() {
   const st = S.settings;
   $("#auto-summary").innerHTML = [
     [st.autoNext, "7/24 otomatik izleme"], [st.autoLive, "Canlı derse otomatik giriş"],
-    [st.showWindows, st.showWindows ? "Ders pencereleri görünür" : "Ders pencereleri gizli"], [true, `Hedef: ders kriteri${st.marginPct ? " + %" + st.marginPct : ""}`],
+    [st.showWindows, st.modePending ? "Pencere değişikliği bekliyor" :
+      st.showWindows ? (slots.some(x => x.active) ? "Ders pencereleri görünür · Alt+Tab" : "Pencere gösterimi açık · Aktif ders yok") : "Ders pencereleri gizli"], [true, `Hedef: ders kriteri${st.marginPct ? " + %" + st.marginPct : ""}`],
   ].map(([on, t]) => `<li class="${on ? "on" : ""}">${esc(t)}</li>`).join("");
   const by = {};
   for (const l of S.lessons) { (by[l.courseTitle] ||= { t: 0, d: 0 }).t++; if (l.isCompleted) by[l.courseTitle].d++; }
@@ -230,10 +231,15 @@ function renderSettings() {
   $("#s-slots-suggest").textContent = `Önerileni kullan (${sys.suggested})`;
   $("#performance").textContent = `İşlemci %${sys.cpu} · RAM %${sys.ram} · Cyan ${sys.appMb} MB`;
   $("#s-sys").textContent = `Bu bilgisayar: ${sys.cores} çekirdek, ${(sys.totalMb / 1024).toFixed(1)} GB RAM (şu an ${(sys.availableMb / 1024).toFixed(1)} GB boş). Öneri: ${sys.suggested} ders. ${sys.reason}`;
+  $("#s-apply-mode").hidden = !st.modePending;
+  $("#s-start").disabled = !st.canStart;
+  $("#ram-hint").textContent = st.smartRam
+    ? `Otomatik tekrar sınırı ${st.ramLimit || st.slotCount} / ${st.slotCount}. Canlı dersler korunur. Bellek rahatlayınca sınır kademeli yükselir.`
+    : "Bellek azaldığında eşzamanlı tekrar sayısını azaltır. En az bir bölme kullanılabilir kalır.";
   $("#tray-hint").textContent = st.closeToTray
     ? "Çarpı pencereyi gizler, dersler devam eder. Tepsi simgesine çift tıklayarak aç veya sağ tıklayıp Çık’ı seç."
     : "Çarpı uygulamayı tamamen kapatır. Sistem tepsisinde çalışmaz.";
-  for (const [id, key] of [["#s-tray", "closeToTray"], ["#s-autonext", "autoNext"], ["#s-autolive", "autoLive"], ["#s-show", "showWindows"]]) $(id).checked = !!st[key];
+  for (const [id, key] of [["#s-start", "startLogin"], ["#s-notify", "notifications"], ["#s-ram", "smartRam"], ["#s-tray", "closeToTray"], ["#s-autonext", "autoNext"], ["#s-autolive", "autoLive"], ["#s-show", "showWindows"]]) $(id).checked = !!st[key];
   if (document.activeElement !== $("#s-margin")) $("#s-margin").value = st.marginPct;
 }
 
@@ -248,8 +254,8 @@ async function saveSettings(body) {
 async function applyWindowMode() {
   const unsaved = Object.values(S.slots).reduce((a, s) => a + ((s.player || {}).unsavedSeconds || 0), 0);
   const open = Object.values(S.slots).filter((x) => x.active).length;
-  if (!(await confirmBox(`Pencere ayarı yeni açılan derslerde geçerli olur. ${open} açık dersi şimdi kapatıp ${S.settings.showWindows ? "görünür" : "gizli"} pencerelerle yeniden açalım mı?${unsaved > 30 ? ` ALMS'nin henüz saymadığı toplam ${dur(unsaved)} kaybolur.` : ""}`, "Şimdi uygula", false))) return;
-  toast("Dersler yeniden açılıyor…");
+  if (!(await confirmBox(`Pencere modunu değiştirmek için tarayıcı yeniden başlatılacak. ${open} açık ders kapanacak. 7/24 açıksa uygun tekrarlar otomatik açılır. Elle açtığın dersleri yeniden seçmen gerekebilir. Devam edilsin mi?${unsaved > 30 ? ` ALMS'nin henüz saymadığı toplam ${dur(unsaved)} kaybolur.` : ""}`, "Şimdi uygula", false))) return;
+  toast("Pencere modu uygulanıyor…");
   await api("/api/windows/apply", "POST", {});
 }
 
@@ -679,6 +685,7 @@ document.addEventListener("click", async (ev) => {
       const sel = document.querySelector(`select[data-slotsel="${CSS.escape(t.dataset.open)}"]`);
       t.disabled = true; await api("/api/open", "POST", { slot: +sel.value, activityId: t.dataset.open }); toast(`Bölme ${sel.value}'de açıldı.`);
     }
+    else if (t.id === "s-apply-mode") await applyWindowMode();
     else if (t.id === "s-slots-suggest") await saveSettings({ slotCount: S.system.suggested });
     else if (t.dataset.mcourse) {
       const same = M.classId === t.dataset.mcourse;
@@ -791,6 +798,9 @@ $("#s-slots").addEventListener("input", (e) => $("#s-slots-val").textContent = e
 $("#s-slots").addEventListener("change", (e) => saveSettings({ slotCount: +e.target.value }));
 $("#s-autonext").addEventListener("change", (e) => saveSettings({ autoNext: e.target.checked }));
 $("#s-autolive").addEventListener("change", (e) => saveSettings({ autoLive: e.target.checked }));
+for (const [id, key] of [["#s-start","startLogin"], ["#s-notify","notifications"], ["#s-ram","smartRam"]]) {
+  $(id).addEventListener("change", e => saveSettings({ [key]: e.target.checked }));
+}
 $("#s-tray").addEventListener("change", (e) => saveSettings({ closeToTray: e.target.checked }));
 $("#s-show").addEventListener("change", (e) => saveSettings({ showWindows: e.target.checked }));
 $("#s-margin").addEventListener("change", (e) => saveSettings({ marginPct: +e.target.value }));
@@ -799,6 +809,16 @@ $("#u-mode").addEventListener("change", (e) => saveSettings({ updateMode: e.targ
 
 route();
 load();
-setInterval(load, 3000);
-setInterval(loadDownloads, 1500);
-setInterval(() => { if ($("#log-auto").checked) loadLogs(); }, 4000);
+let trayIdle = false;
+window.setTrayIdle = paused => {
+  trayIdle = paused;
+  document.documentElement.classList.toggle("idle", paused || document.hidden);
+  if (!paused && !document.hidden) load();
+};
+document.addEventListener("visibilitychange", () => window.setTrayIdle(trayIdle));
+function whenVisible(fn) {
+  return () => { if (!trayIdle && !document.hidden) fn(); };
+}
+setInterval(whenVisible(load), 3000);
+setInterval(whenVisible(loadDownloads), 1500);
+setInterval(whenVisible(() => { if ($("#log-auto").checked) loadLogs(); }), 4000);

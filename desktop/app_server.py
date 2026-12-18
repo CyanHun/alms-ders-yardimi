@@ -28,7 +28,7 @@ from almscore.timeutil import TR_OFFSET
 
 from almscore.materials import build_materials, week_map
 
-from . import resources, store
+from . import resources, store, background
 from .modules import paket, trust
 from .downloader import DownloadManager, default_download_dir, open_in_explorer, windows_downloads_dir
 from .secure_storage import SecureStorage
@@ -36,7 +36,7 @@ from .updater import CHECK_EVERY_S, Updater, newer, TAG_RE
 
 log = logging.getLogger("almscore.app")
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
-APP_VERSION = "0.8.3"
+APP_VERSION = "0.8.4"
 # Guncellemeden once acik bolmeler, ALMS'nin sayim blogunu tamamladiginda (kaybolacak sure bu kadar sn'den az) kapatilir
 DRAIN_MAX_UNSAVED_S = 30
 
@@ -85,6 +85,11 @@ class AppServer:
         self.port: Optional[int] = None
         self.runner: Optional[web.AppRunner] = None
         st = storage.load_settings()
+        self.notifications = bool(st.get("notifications", False))
+        self.smart_ram = bool(st.get("smartRam", False))
+        self.can_start = not demo and sys.platform == "win32" and bool(getattr(sys, "frozen", False))
+        self.start_login = self.can_start and background.startup()
+        self.monitor = background.Monitor(self)
         self.close_to_tray = bool(st.get("closeToTray", False))
         self.show_windows = bool(st.get("showWindows", False))
         self.download_dir = st.get("downloadDir") or default_download_dir()
@@ -159,6 +164,7 @@ class AppServer:
         if not self.demo and not os.getenv("CYAN_SAFE_MODE"):
             self.updater.cleanup_old()
             self._bg.append(asyncio.create_task(self._update_loop()))
+        self._bg.append(asyncio.create_task(self.monitor.run()))
         return self.url
 
     @property
@@ -331,7 +337,10 @@ class AppServer:
         return web.json_response({"ok": True})
 
     def _extra_settings(self) -> Dict[str, Any]:
-        return {"closeToTray": self.close_to_tray, "showWindows": self.show_windows, "downloadDir": self.download_dir, "splitWeeks": self.split_weeks,
+        return {"notifications": self.notifications, "smartRam": self.smart_ram,
+                "ramLimit": self.engine.ram_limit, "startLogin": self.start_login, "canStart": self.can_start,
+                "modePending": getattr(self.engine.player, "window_mode_stale", lambda: False)(),
+                "closeToTray": self.close_to_tray, "showWindows": self.show_windows, "downloadDir": self.download_dir, "splitWeeks": self.split_weeks,
                 "includeAssignments": self.include_assignments, "updateMode": self.update_mode, "theme": self.theme,
                 "updateUrl": self.update_url,
                 "folderPresets": {"app": default_download_dir(), "windows": windows_downloads_dir()},
@@ -342,7 +351,7 @@ class AppServer:
         note = None
         restart_needed = False
         if body.pop("resetDefaults", False):  # indirme klasoru ve bolme sayisi korunur
-            body.update(closeToTray=False, showWindows=False, splitWeeks=True, includeAssignments=True, updateMode="otomatik",
+            body.update(notifications=False, startLogin=False, smartRam=False, closeToTray=False, showWindows=False, splitWeeks=True, includeAssignments=True, updateMode="otomatik",
                         theme="galaksi", autoNext=True, autoLive=False, marginPct=0)
             note = "Ayarlar varsayılana döndürüldü."
         if "downloadDir" in body:
@@ -370,6 +379,18 @@ class AppServer:
             if u and not u.startswith("https://"):
                 raise ValueError("Güncelleme adresi https:// ile başlamalı.")
             self.update_url = u
+        if "startLogin" in body:
+            requested = body.pop("startLogin") is True
+            if requested and not self.can_start:
+                raise ValueError("Başlangıç ayarı kurulu Windows uygulamasında kullanılabilir.")
+            if requested != self.start_login:
+                self.start_login = background.startup(requested)
+        if "smartRam" in body:
+            self.smart_ram = body.pop("smartRam") is True
+            if not self.smart_ram:
+                self.engine.ram_limit = None
+        if "notifications" in body:
+            self.notifications = body.pop("notifications") is True
         if "closeToTray" in body:
             self.close_to_tray = body.pop("closeToTray") is True
         if "showWindows" in body:
@@ -384,7 +405,7 @@ class AppServer:
                     await player.shutdown()  # sonraki derste yeni ayarla acilir
         settings = await self.engine.update_settings(body)
         extra = self._extra_settings()
-        keep = {k: extra[k] for k in ("closeToTray", "showWindows", "downloadDir", "splitWeeks", "includeAssignments",
+        keep = {k: extra[k] for k in ("smartRam", "notifications", "closeToTray", "showWindows", "downloadDir", "splitWeeks", "includeAssignments",
                                       "updateMode", "updateUrl", "theme")}
         keep["disabledModules"] = sorted(self.disabled_modules)
         all_settings = {**self.storage.load_settings(), **keep}

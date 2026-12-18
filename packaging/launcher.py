@@ -6,9 +6,9 @@ import sys
 
 
 def launch():
-    if len(sys.argv) == 1 and getattr(sys, "frozen", False) and "CYAN_WORKER" not in os.environ:
+    if sys.argv[1:] in ([], ["--startup"]) and getattr(sys, "frozen", False) and "CYAN_WORKER" not in os.environ:
         env = dict(os.environ, CYAN_WORKER=str(os.getpid()), PYINSTALLER_RESET_ENVIRONMENT="1")
-        code = subprocess.call([sys.executable], env=env)
+        code = subprocess.call([sys.executable, *sys.argv[1:]], env=env)
         if code and code not in (130, 0xC000013A):
             env["CYAN_SAFE_MODE"] = "1"
             return subprocess.call([sys.executable], env=env)

@@ -78,7 +78,9 @@ class PlaywrightPlayer(Player):
 
     async def start(self) -> None:
         if self.browser and self.browser.is_connected():
-            return
+            if not self.window_mode_stale() or self.slots:
+                return
+            await self.shutdown()
         from playwright.async_api import async_playwright
         if self._pw is None:
             self._pw = await async_playwright().start()

@@ -1,6 +1,7 @@
 """Windows notification area controls on the existing WinForms UI thread."""
 import logging
 import sys
+import time
 
 log = logging.getLogger(__name__)
 
@@ -21,6 +22,9 @@ class Tray:
         self.server = server
         self.exiting = False
         self.icon = None
+        self.signal = None
+        self.start_hidden = False
+        self.notice_until = 0
 
     def attach(self):
         if sys.platform != "win32" or self.icon is not None:
@@ -50,8 +54,54 @@ class Tray:
             self.icon.DoubleClick += self.restore
             form.FormClosing += self.closing
             form.FormClosed += self.dispose
+            from System.Windows.Forms import Timer
+            self.timer = Timer()
+            self.timer.Interval = 750
+            self.timer.Tick += self.poll
+            self.timer.Start()
+            if self.start_hidden:
+                self.hide(form)
         except Exception:
             log.exception("Tepsi menüsü oluşturulamadı")
+
+    def poll(self, *_):
+        try:
+            if self.signal and self.signal.exists():
+                self.signal.unlink(missing_ok=True)
+                self.restore()
+            now = time.monotonic()
+            if self.notice_until > now:
+                return
+            if self.notice_until:
+                self.notice_until = 0
+                if self.window.native.Visible:
+                    self.icon.Visible = False
+            monitor = getattr(self.server, "monitor", None)
+            if monitor and not monitor.messages.empty():
+                message = monitor.messages.get_nowait()
+                if self.server.notifications:
+                    self.icon.BalloonTipTitle = "Cyan Ders Yardımcısı"
+                    self.icon.BalloonTipText = message
+                    self.icon.Visible = True
+                    self.icon.ShowBalloonTip(5000)
+                    self.notice_until = now + 8
+        except Exception:
+            log.exception("Tepsi denetimi başarısız")
+
+    def set_idle(self, paused):
+        browser = getattr(self.window.native, "browser", None)
+        view = getattr(browser, "webview", None)
+        if view is not None and hasattr(view, "ExecuteScriptAsync"):
+            try:
+                value = "true" if paused else "false"
+                view.ExecuteScriptAsync(f"window.setTrayIdle?.({value})")
+            except Exception:
+                log.debug("WebView henüz hazır değil")
+
+    def hide(self, form):
+        self.icon.Visible = True
+        self.set_idle(True)
+        form.Hide()
 
     def refresh(self, *_):
         rows = course_rows(self.server.engine.cached_lessons)
@@ -69,8 +119,7 @@ class Tray:
                 or event.CloseReason != CloseReason.UserClosing):
             return
         try:
-            self.icon.Visible = True
-            form.Hide()
+            self.hide(form)
             event.Cancel = True
         except Exception:
             log.exception("Tepsiye küçültme başarısız")
@@ -82,6 +131,7 @@ class Tray:
         if form.WindowState == FormWindowState.Minimized:
             form.WindowState = FormWindowState.Normal
         form.Activate()
+        self.set_idle(False)
         self.icon.Visible = False
 
     def exit(self, *_):
@@ -93,6 +143,8 @@ class Tray:
         self.window.destroy()
 
     def dispose(self, *_):
+        self.timer.Stop()
+        self.timer.Dispose()
         self.icon.Visible = False
         self.icon.Dispose()
         self.menu.Dispose()

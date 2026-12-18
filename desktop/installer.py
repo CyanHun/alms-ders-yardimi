@@ -305,6 +305,11 @@ def uninstall(app_dir: str, silent: bool = False) -> int:
     if not silent:
         remove_data = msg("Ayarlar, kayıtlar ve Windows kasasındaki ALMS şifren de silinsin mi?\n\n"
                           "(İndirdiğin ders materyallerine dokunulmaz.)", MB_YESNO | MB_ICONQ) == IDYES
+    try:
+        from desktop.background import startup
+        startup(False)
+    except OSError:
+        log.warning("Windows başlangıç ayarı temizlenemedi")
     for lnk in shortcut_paths() + legacy_shortcuts():
         try:
             os.remove(lnk)
