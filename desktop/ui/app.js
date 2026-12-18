@@ -240,8 +240,10 @@ rail.addEventListener("keydown",e=>{
   const a=e.target.closest(".nav");
   if(!a)return;
   e.preventDefault();
-  if(e.key==="ArrowUp")a.previousElementSibling?.before(a);
-  else a.nextElementSibling?.after(a);
+  const up=e.key==="ArrowUp";
+  const neighbor=up?a.previousElementSibling:a.nextElementSibling;
+  if(!neighbor)return;
+  if(up)neighbor.before(a);else neighbor.after(a);
   a.focus();saveNav();
 });
 rail.addEventListener("click",e=>{

@@ -62,6 +62,17 @@ def preview_data(names, read):
     return images
 
 
+def _numeric(value, key, integer=False):
+    import math
+    try:
+        result = int(value) if integer else float(value)
+        if math.isfinite(result):
+            return result
+    except (ValueError, TypeError, OverflowError):
+        pass
+    raise PackageError(f"Ge\u00e7ersiz say\u0131sal ayar: {key}")
+
+
 def clean_settings(raw: Any) -> List[Dict[str, Any]]:
     """Modulun ayar semasi: [{"key","label","type","default",...}]. Gecersiz alanlar PackageError verir."""
     if raw in (None, []):
@@ -81,11 +92,11 @@ def clean_settings(raw: Any) -> List[Dict[str, Any]]:
         if typ == "toggle":
             item["default"] = bool(f.get("default", False))
         elif typ == "number":
-            lo, hi = float(f.get("min", 0)), float(f.get("max", 1_000_000))
+            lo, hi = _numeric(f.get("min", 0), key), _numeric(f.get("max", 1_000_000), key)
             if lo > hi:
                 raise PackageError(f"Ayar alanı '{key}': min, max'tan büyük olamaz.")
-            item.update(min=lo, max=hi, step=float(f.get("step", 1)), unit=str(f.get("unit") or "")[:10],
-                        default=min(max(float(f.get("default", lo)), lo), hi))
+            item.update(min=lo, max=hi, step=_numeric(f.get("step", 1), key), unit=str(f.get("unit") or "")[:10],
+                        default=min(max(_numeric(f.get("default", lo), key), lo), hi))
         elif typ == "select":
             opts = [{"value": str(o.get("value")), "label": str(o.get("label") or o.get("value"))[:60]}
                     for o in (f.get("options") or []) if isinstance(o, dict) and o.get("value") is not None][:20]
@@ -96,10 +107,10 @@ def clean_settings(raw: Any) -> List[Dict[str, Any]]:
             if item["default"] not in {o["value"] for o in opts}:
                 item["default"] = opts[0]["value"]
         elif typ == "text":
-            item.update(default=str(f.get("default") or "")[:200], maxLength=min(int(f.get("maxLength", 200)), 500),
+            item.update(default=str(f.get("default") or "")[:200], maxLength=min(_numeric(f.get("maxLength", 200), key, integer=True), 500),
                         placeholder=str(f.get("placeholder") or "")[:80])
         else:  # secret: Windows kasasinda saklanir, ayar dosyasina yazilmaz
-            item.update(maxLength=min(int(f.get("maxLength", 200)), 500), placeholder=str(f.get("placeholder") or "")[:80])
+            item.update(maxLength=min(_numeric(f.get("maxLength", 200), key, integer=True), 500), placeholder=str(f.get("placeholder") or "")[:80])
         out.append(item)
     return out
 

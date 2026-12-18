@@ -83,3 +83,13 @@ def test_requested_restart_skips_safe_mode(monkeypatch):
     assert launcher.launch() == 0
     assert call.call_args.args[0] == [sys.executable]
     assert "CYAN_SAFE_MODE" not in call.call_args.kwargs["env"]
+
+
+@pytest.mark.parametrize("kind,field,value", [
+    ("number", "min", None), ("number", "max", "inf"),
+    ("number", "step", []), ("number", "default", "nan"),
+    ("text", "maxLength", "bad"), ("secret", "maxLength", {}),
+])
+def test_invalid_numeric_metadata(kind, field, value):
+    with pytest.raises(paket.PackageError, match="sample"):
+        paket.clean_settings([{"type": kind, "key": "sample", field: value}])
