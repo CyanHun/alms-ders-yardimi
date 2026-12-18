@@ -280,6 +280,9 @@ def install(payload: str, version: str, argv) -> int:
             if "guncelle" not in a or had_desktop:
                 make_shortcut(desk_lnk, exe, target)
             write_registry(target, version, size // 1024)
+            if not old and "guncelle" not in a and not (Path(data_folder()) / "panel_settings.json").exists():
+                from desktop.background import startup
+                startup(True, executable=exe)
             log.info("Kisayollar ve 'Yuklu uygulamalar' kaydi olusturuldu")
         except Exception as e:
             log.warning(f"Kisayol/kayit olusturulamadi: {e}")

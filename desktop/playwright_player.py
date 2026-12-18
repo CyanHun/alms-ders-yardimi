@@ -75,6 +75,8 @@ class PlaywrightPlayer(Player):
         self.channel: Optional[str] = None
         self.slots: Dict[int, _Slot] = {}
         self._closing: set = set()
+        self._lifecycle = asyncio.Lock()
+        self._idle_since = None
 
     async def start(self) -> None:
         if self.browser and self.browser.is_connected():
@@ -101,6 +103,26 @@ class PlaywrightPlayer(Player):
         raise RuntimeError(f"Edge ya da Chrome bulunamadı: {last_err}")
 
     async def open(self, slot: int, url: str, live: bool) -> None:
+        async with self._lifecycle:
+            self._idle_since = None
+            st = await self._open(slot, live)
+        await st.page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        if self.slots.get(slot) is st:
+            st.tasks.append(asyncio.create_task(self._prepare(slot, st)))
+
+    async def release_idle(self, now):
+        if self.slots or self._closing or not self.browser or self._lifecycle.locked():
+            self._idle_since = None
+            return
+        if self._idle_since is None:
+            self._idle_since = now
+        elif now - self._idle_since >= 60:
+            async with self._lifecycle:
+                if not self.slots and not self._closing:
+                    await self.shutdown()
+                    self._idle_since = None
+
+    async def _open(self, slot, live):
         await self.start()
         await self.close(slot)
         context = await self.browser.new_context(viewport=self.viewport, permissions=[])
@@ -108,9 +130,7 @@ class PlaywrightPlayer(Player):
         st = _Slot(context=context, page=page, live=live)
         page.on("crash", lambda _p: self._mark_crash(slot, st))
         self.slots[slot] = st
-        await page.goto(url, wait_until="domcontentloaded", timeout=60000)
-        st.tasks.append(asyncio.create_task(self._prepare(slot, st)))
-        log.info(f"Bolme {slot}: sayfa acildi ({'canli' if live else 'tekrar'})")
+        return st
 
     def window_mode_stale(self) -> bool:
         """Calisan tarayici, simdiki 'pencereleri goster' ayarindan farkli bir modda acilmis mi?"""

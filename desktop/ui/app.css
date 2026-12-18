@@ -354,14 +354,24 @@ code.path { background: var(--surface-2); border: 1px solid var(--line); border-
 .md-note { margin-top: 16px; padding: 10px 14px; border-radius: 12px; font-size: 12.5px; background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .25); color: var(--warn); }
 .mods-empty { display: grid; place-items: center; text-align: center; color: var(--muted); padding: 60px 20px; gap: 10px; }
 .mods-empty .mtile { opacity: .7; }
-.cat-card { display: grid; grid-template-columns: 46px 1fr; gap: 12px; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 14px; }
+.cat-card { display:grid; grid-template-columns:46px minmax(0,1fr) auto; align-items:center; gap:16px; padding:18px; background:var(--surface-2); border:1px solid var(--line-strong); border-radius:14px; }
+.cat-card + .cat-card { margin-top:12px; }
+.cat-info { overflow-wrap:anywhere; }
+.cat-info h3 { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:16px; margin:0; }
+.cat-info p { margin:6px 0; font-size:13px; }
+.cat-card .btn { justify-self:end; align-self:center; width:auto; min-width:88px; justify-content:center; }
+.mods-detail:has(.cat-card) { min-height:0; container-type:inline-size; }
+@container (max-width: 490px) {
+  .cat-card { grid-template-columns:46px minmax(0,1fr); padding:12px; gap:10px; }
+  .cat-card .btn { grid-column:2; justify-self:start; }
+}
 @media (max-width: 1000px) { .mods { grid-template-columns: 1fr; } .md-tabs { grid-template-columns: 1fr; } .acc-hero { grid-template-columns: 1fr; } }
 
 button.mrow { font: inherit; color: inherit; text-align: left; background: none; width: 100%; }
 .nicon { width: 18px; text-align: center; flex: none; }
 
 /* moduller: tasan icerik ikinci sutuna binmesin */
-.mods { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); }
+@media (min-width:1001px) { .mods { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); } }
 .mods > *, .mods-side > *, .mrow > div { min-width: 0; }
 .mods-side .seg { display: flex; }
 .mods-side .seg button { white-space: nowrap; }

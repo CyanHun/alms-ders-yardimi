@@ -46,7 +46,7 @@ const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const tr = (n, d = 1) => Number(n).toLocaleString("tr-TR", { maximumFractionDigits: d, minimumFractionDigits: 0 });
 const size = (mb) => mb >= 1024 ? tr(mb / 1024, 2) + " GB" : tr(mb, 0) + " MB";
 const dur = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} sa ${m} dk` : `${m} dk`; };
-let D = null, hist = [], busy = false, lastRefresh = 0;
+let D = null, hist = [], days = [], busy = false, lastRefresh = 0;
 
 async function call(path, method = "GET", body) {
   const r = await fetch(API + path, { method, headers: { "X-App-Token": TOKEN, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -84,6 +84,22 @@ function pkgCard(title, p, warn, today) {
     </div></div>`;
 }
 
+async function historyReport() {
+  const report = await call("/gecmis");
+  hist = report.series;
+  days = report.days || [];
+}
+
+function exportReport() {
+  const csv = ["Tarih;Genel (MB);Sosyal (MB);Kota değişimi", ...days.map(d =>
+    [d.date, d.used == null ? "" : tr(d.used), d.social == null ? "" : tr(d.social), d.reset ? "Evet" : "Hayır"].join(";"))];
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob(["\ufeff" + csv.join("\r\n")], {type:"text/csv;charset=utf-8"}));
+  link.download = "gsb-kota.csv";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+
 function render() {
   if (!D) return;
   const s = D.status, on = !!(s && s.authenticated), reach = !!(s && s.reachable);
@@ -116,6 +132,11 @@ function render() {
     html += `<div class="card"><h2>Kota geçmişi</h2>${spark(hist)}</div>`;
   } else if (hist.length > 1) html += `<div class="card" style="margin-top:16px"><h2>Kota geçmişi</h2>${spark(hist)}</div>`;
   html += `<p class="fine">GSB Pulse modülü sadece wifi.gsb.gov.tr portalına bağlanır. Esinlenilen proje: UruxUs/gsb-pulse (MIT).</p>`;
+  if (days.length) html += `<section class="card" style="margin-top:16px">
+    <div class="row"><h2>Son 7 gün · Kullanım</h2><button class="btn" id="report-csv">CSV indir</button></div>
+    <table style="width:100%;text-align:left;line-height:2"><thead><tr><th>Tarih</th><th>Genel</th><th>Sosyal</th></tr></thead>
+    <tbody>${days.map(d => `<tr><td>${esc(d.date)}${d.reset ? " · Kota değişti" : ""}</td><td>${d.used == null ? "–" : size(d.used)}</td><td>${d.social == null ? "–" : size(d.social)}</td></tr>`).join("")}</tbody></table>
+    <p class="fine">Yalnızca aynı gün içindeki ölçümler arasındaki kullanım gösterilir. Kota artışı tüketim sayılmaz. Tek ölçüm varsa çizgi görünür.</p></section>`;
   const root = $("#root");
   if (root.dataset.sig !== html) { root.dataset.sig = html; root.innerHTML = html; }
 }
@@ -125,11 +146,12 @@ async function act(fn) {
   busy = true; render();
   try { D = { ...D, ...(await fn()) }; } catch (e) { D = { ...D, result: { status: "error", message: e.message } }; }
   busy = false; render();
-  try { hist = (await call("/gecmis")).series; render(); } catch (e) { /* sessiz */ }
+  try { await historyReport(); render(); } catch (e) { /* sessiz */ }
 }
 document.addEventListener("click", (ev) => {
   const id = ev.target.closest("button")?.id;
-  if (id === "b-connect") act(() => call("/baglan", "POST"));
+  if (id === "report-csv") exportReport();
+  else if (id === "b-connect") act(() => call("/baglan", "POST"));
   else if (id === "b-logout") act(() => call("/cikis", "POST"));
   else if (id === "b-refresh") act(() => call("/yenile", "POST"));
   else if (id === "b-kick") act(() => call("/onayla", "POST"));
@@ -137,16 +159,17 @@ document.addEventListener("click", (ev) => {
 });
 
 async function poll() {
+  if (document.hidden) return;
   syncTheme();
   try {
     if (!busy) {
       D = await call("/durum");
-      if (document.visibilityState === "visible" && !D.busy && Date.now() - lastRefresh > 45000) { lastRefresh = Date.now(); D = await call("/yenile", "POST"); }
+      if (document.visibilityState === "visible" && !D.busy && Date.now() - lastRefresh > 45000) { lastRefresh = Date.now(); D = await call("/yenile", "POST"); await historyReport(); }
       render();
     }
   } catch (e) { $("#root").innerHTML = `<div class="card muted">Modüle ulaşılamadı: ${esc(e.message)}</div>`; }
 }
-(async () => { syncTheme(); try { hist = (await call("/gecmis")).series; } catch (e) { /* sessiz */ } await poll(); setInterval(poll, 3000); })();
+(async () => { syncTheme(); try { await historyReport(); } catch (e) { /* sessiz */ } await poll(); setInterval(poll, 3000); })();
 </script>
 </body>
 </html>

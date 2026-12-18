@@ -2,6 +2,10 @@
 
 KYK / GSB yurt Wi-Fi'ı (`wifi.gsb.gov.tr`) için Cyan Ders Yardımcısı modülü.
 
+## 1.1.0 · Haftalık kullanım raporu
+
+Son yedi günün genel ve sosyal kota ölçümlerini ayrı ayrı görebilir ve CSV olarak indirebilirsin. Rapor sadece aynı gün içinde gözlenen düşüşleri toplar. Kota artışı ve paket değişikliği tüketim olarak sayılmaz. Tek ölçümlü günlerde kullanım bilinmez. Rapor çevrimdışı sürelerde eksik kalabilir.
+
 ## Ne yapar?
 - **Tek tıkla bağlan / oturumu kapat:** portalın kendi giriş akışıyla, akşam yoğunluğunda yeniden deneyerek.
 - **Canlı kota:** genel ve sosyal medya kotası, kullanılan/kalan, kalan süre, **günlük bütçe**, **bugün harcanan**, kota geçmişi grafiği.

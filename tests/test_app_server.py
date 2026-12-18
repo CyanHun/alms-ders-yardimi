@@ -289,15 +289,18 @@ def test_varsayilan_ayarlar_ve_sifirlama(tmp_path):
             st = (await r.json())["settings"]
         assert (st["autoNext"], st["autoLive"], st["showWindows"], st["updateMode"], st["splitWeeks"],
                 st["includeAssignments"], st["marginPct"]) == (True, False, False, "otomatik", True, True, 0)
-        assert st["closeToTray"] is False
-        body = {"closeToTray": True, "autoLive": True, "autoNext": False, "showWindows": True, "splitWeeks": False, "includeAssignments": False,
+        assert st["smartRam"] and st["notifications"]
+        assert st["closeToTray"] and not st["startLogin"]
+        body = {"slotCount": 2, "notifications": False, "smartRam": False, "closeToTray": False, "autoLive": True, "autoNext": False, "showWindows": True, "splitWeeks": False, "includeAssignments": False,
                 "updateMode": "kapali", "marginPct": 12, "theme": "nebula"}
         async with http.post(base + "/api/settings", json=body, headers=h) as r:
-            assert (await r.json())["settings"]["closeToTray"] is True
+            changed = (await r.json())["settings"]
+            assert not changed["closeToTray"] and not changed["smartRam"] and not changed["notifications"]
         async with http.post(base + "/api/settings", json={"resetDefaults": True}, headers=h) as r:
             js = await r.json()
         s2 = js["settings"]
-        assert s2["closeToTray"] is False
+        assert s2["closeToTray"] and not s2["startLogin"]
+        assert s2["smartRam"] and s2["notifications"] and s2["slotCount"] == 1
         assert (s2["autoNext"], s2["showWindows"], s2["splitWeeks"], s2["includeAssignments"], s2["updateMode"],
                 s2["marginPct"]) == (True, False, True, True, "otomatik", 0)
         assert s2["theme"] == "galaksi" and not s2["autoLive"]

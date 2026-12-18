@@ -284,3 +284,15 @@ def test_kota_gecmisi(tmp_path):
     h.add(st, now=t0 + 120)
     assert len(h.rows) == 2 and pkg.History(str(tmp_path / "g.json")).rows == h.rows
     assert pkg.mask_tc("12345678901") == "123••••••01" and pkg.mask_tc("") == ""
+
+
+def test_daily_report_handles_renewal_and_missing_social(tmp_path):
+    import time
+    h = pkg.History(str(tmp_path / "g.json"))
+    t = time.mktime((2026, 12, 16, 12, 0, 0, 0, 0, -1))
+    h.rows = [[t-86400, 900, 1000, None], [t, 700, 1000, 90], [t+1, 600, 1000, 70],
+              [t+2, 1000, 1000, 100], [t+3, 980, 1000, None]]
+    today, yesterday = h.daily(now=t+4)
+    assert today == dict(date="2026-12-16", used=120, social=20, reset=True)
+    assert yesterday["used"] is None
+    assert h.today_used_mb(t+4) is None

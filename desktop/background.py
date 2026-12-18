@@ -13,14 +13,15 @@ NAME = "CyanDersYardimcisi"
 log = logging.getLogger("almscore.app")
 
 
-def startup(enabled=None):
+def startup(enabled=None, executable=None):
     if sys.platform != "win32" or not getattr(sys, "frozen", False):
         return False
     import winreg
-    command = f'"{sys.executable}" --startup'
+    command = f'"{executable or sys.executable}" --startup'
     mode = winreg.KEY_READ if enabled is None else winreg.KEY_SET_VALUE
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, mode) as key:
+        open_key = winreg.CreateKeyEx if enabled else winreg.OpenKey
+        with open_key(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, mode) as key:
             if enabled is None:
                 return winreg.QueryValueEx(key, NAME)[0] == command
             if enabled:
@@ -103,6 +104,9 @@ class Monitor:
     async def run(self):
         while True:
             try:
+                release_idle = getattr(self.server.engine.player, "release_idle", None)
+                if release_idle:
+                    await release_idle(asyncio.get_running_loop().time())
                 if self.server.smart_ram:
                     await self.balance(measure()["availableMb"])
                 if self.server.notifications:

@@ -229,7 +229,7 @@ function renderSettings() {
   if (document.activeElement !== sl) { sl.max = st.maxSlots; sl.value = st.slotCount; }
   $("#s-slots-val").textContent = sl.value;
   $("#s-slots-suggest").textContent = `Önerileni kullan (${sys.suggested})`;
-  $("#performance").textContent = `İşlemci %${sys.cpu} · RAM %${sys.ram} · Cyan ${sys.appMb} MB`;
+  $("#performance").textContent = `İşlemci %${sys.cpu} · RAM %${sys.ram} · Cyan ana süreç ${sys.appMb} MB · Alt süreçlerle ≈ ${sys.treeMb} MB`;
   $("#s-sys").textContent = `Bu bilgisayar: ${sys.cores} çekirdek, ${(sys.totalMb / 1024).toFixed(1)} GB RAM (şu an ${(sys.availableMb / 1024).toFixed(1)} GB boş). Öneri: ${sys.suggested} ders. ${sys.reason}`;
   $("#s-apply-mode").hidden = !st.modePending;
   $("#s-start").disabled = !st.canStart;
@@ -568,9 +568,14 @@ function renderModules() {
   }
   if ($("#mod-rows").innerHTML !== rows) $("#mod-rows").innerHTML = rows;
   if (MD.tab === "kesfet") {
-    const html = MD.message ? esc(MD.message) : MD.catalog.filter(c => c.title.toLocaleLowerCase("tr").includes(q)).map(c =>
-      `<div class="cat-card"><div><b>${esc(c.title)} · v${esc(c.version)}</b><p class="muted">${esc(c.description)}</p></div>
-       <button class="btn primary" data-store="${esc(c.id)}" ${c.status === "Kurulu" ? "disabled" : ""}>${esc(c.status)}</button></div>`).join("") || "Uygun modül bulunamadı.";
+    const html = MD.message ? esc(MD.message) : MD.catalog.filter(c =>
+      (c.title + " " + c.id + (c.id === "gsb-pulse" ? " kyk yurt wifi kota" : "")).toLocaleLowerCase("tr").includes(q)).map(c =>
+      `<article class="cat-card">
+       <div class="mtile" aria-hidden="true">${c.id === "gsb-pulse" ? '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8Q12 0 22 8M5 12Q12 6 19 12M8 16Q12 12 16 16"/><circle cx="12" cy="19" r="1"/></svg>' : '<svg class="ic"><use href="#i-modul"/></svg>'}</div>
+       <div class="cat-info"><h3>${esc(c.title)} <span class="chip">v${esc(c.version)}</span></h3>
+       ${c.id === "gsb-pulse" ? '<p>KYK yurt Wi-Fi bağlantısı, kota geçmişi ve günlük kullanım raporu.</p>' : ""}
+       <small class="muted">${esc(c.description)}</small></div>
+       <button class="btn primary" data-store="${esc(c.id)}" ${c.status === "Kurulu" ? "disabled" : ""}>${esc(c.status)}</button></article>`).join("") || "Uygun modül bulunamadı.";
     if ($("#mod-detail").innerHTML !== html) $("#mod-detail").innerHTML = html;
     return;
   }
@@ -736,7 +741,7 @@ document.addEventListener("click", async (ev) => {
       }
     }
     else if (t.id === "s-reset") {
-      if (await confirmBox("Ayarlar varsayılana dönsün mü? (Tema Galaksi olur. İndirme klasörü ve aynı anda izlenecek ders sayısı korunur.)", "Varsayılana dön", false))
+      if (await confirmBox("Varsayılanlara dönülsün mü? Ders sınırı 1 olur ve diğer bölmeler kapanır. Akıllı RAM yönetimi, bildirimler, Windows ile başlatma ve tepsiye küçültme açılır. Tema Galaksi olur. İndirme klasörün korunur.", "Varsayılana dön", false))
         await saveSettings({ resetDefaults: true });
     }
     else if (t.dataset.accSwitch) await switchAccount(t.dataset.accSwitch);
@@ -754,7 +759,15 @@ document.addEventListener("click", async (ev) => {
         } catch (e) { notes.textContent = e.message; }
       }
     }
-    else if (t.dataset.store) reviewPackage(await api("/api/store/inspect", "POST", {id:t.dataset.store}));
+    else if (t.dataset.store) {
+      if (MD.downloading) return;
+      MD.downloading = true;
+      const label = t.textContent;
+      t.disabled = true;
+      t.textContent = "İndiriliyor…";
+      try { reviewPackage(await api("/api/store/inspect", "POST", {id:t.dataset.store})); }
+      finally { MD.downloading = false; t.disabled = false; t.textContent = label; }
+    }
     else if (t.dataset.revoke && await confirmBox("İzin kaldırılsın mı? Çalışan kodu durdurmak için uygulamayı yeniden başlat.", "İzni kaldır")) {
       await api("/api/modules/revoke", "POST", {id:t.dataset.revoke});
       await loadModules();

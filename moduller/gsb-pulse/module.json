@@ -1,7 +1,7 @@
 {
   "id": "gsb-pulse",
   "title": "GSB Pulse",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Cyanhun",
   "description": "KYK / GSB yurt Wi-Fi'ı (wifi.gsb.gov.tr) için tek tıkla bağlantı, canlı kota takibi, günlük bütçe, başka cihazı çıkarma ve arka planda otomatik yeniden bağlanma.",
   "icon": "icon.svg",

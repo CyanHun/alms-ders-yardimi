@@ -40,7 +40,7 @@ class History:
         now = now or time.time()
         so = s.social()
         row = [int(now), round(p.remaining_mb, 1), round(p.total_mb, 1), round(so.remaining_mb, 1) if so else None]
-        if self.rows and self.rows[-1][1] == row[1] and now - self.rows[-1][0] < 600:
+        if self.rows and self.rows[-1][1:] == row[1:] and now - self.rows[-1][0] < 600:
             return
         self.rows.append(row)
         self.rows = self.rows[-HISTORY_KEEP:]
@@ -49,18 +49,31 @@ class History:
             json.dump(self.rows, f)
         os.replace(tmp, self.path)
 
+    def daily(self, days=7, now=None):
+        """Only count observed consumption within a calendar day and quota period."""
+        from datetime import date, timedelta
+        cutoff = date.fromtimestamp(now or time.time()) - timedelta(days=days - 1)
+        result = {}
+        previous = None
+        for row in self.rows:
+            day = date.fromtimestamp(row[0])
+            if day < cutoff:
+                continue
+            item = result.setdefault(day, dict(date=day.isoformat(), used=None, social=None, reset=False))
+            if previous and date.fromtimestamp(previous[0]) == day:
+                if row[2] != previous[2] or row[1] > previous[1]:
+                    item["reset"] = True
+                else:
+                    for key, i in (("used", 1), ("social", 3)):
+                        if row[i] is not None and previous[i] is not None and row[i] <= previous[i]:
+                            item[key] = round((item[key] or 0) + previous[i] - row[i], 1)
+            previous = row
+        return list(reversed(result.values()))
+
     def today_used_mb(self, now: Optional[float] = None) -> Optional[float]:
         """Bugun (yerel gece yarisindan beri) harcanan MB; kota yenilendiyse (artis varsa) None."""
-        now = now or time.time()
-        lt = time.localtime(now)
-        midnight = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
-        day = [r for r in self.rows if r[0] >= midnight]
-        before = [r for r in self.rows if r[0] < midnight]
-        start = before[-1] if before else (day[0] if day else None)
-        if not start or not day:
-            return None
-        used = start[1] - day[-1][1]
-        return round(used, 1) if used >= 0 else None
+        rows = self.daily(1, now)
+        return rows[0]["used"] if rows and not rows[0]["reset"] else None
 
     def series(self, days: int = 7, points: int = 120) -> List[List[Any]]:
         cut = time.time() - days * 86400
@@ -177,7 +190,7 @@ def setup(ctx):
 
     async def gecmis(request):
         days = min(max(int(request.query.get("gun", 7)), 1), 60)
-        return web.json_response({"ok": True, "series": hist.series(days)})
+        return web.json_response({"ok": True, "series": hist.series(days), "days": hist.daily(days)})
 
     ctx.add_route("GET", "/durum", durum)
     ctx.add_route("POST", "/yenile", yenile)

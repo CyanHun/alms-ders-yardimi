@@ -36,7 +36,7 @@ from .updater import CHECK_EVERY_S, Updater, newer, TAG_RE
 
 log = logging.getLogger("almscore.app")
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
-APP_VERSION = "0.8.4"
+APP_VERSION = "0.8.5"
 # Guncellemeden once acik bolmeler, ALMS'nin sayim blogunu tamamladiginda (kaybolacak sure bu kadar sn'den az) kapatilir
 DRAIN_MAX_UNSAVED_S = 30
 
@@ -76,6 +76,14 @@ def tail(path: str, lines: int) -> List[str]:
         return []
 
 
+DESKTOP_DEFAULTS = {
+    "smartRam": True,
+    "notifications": True,
+    "closeToTray": True,
+    "startLogin": True,
+}
+
+
 class AppServer:
     def __init__(self, engine: Engine, storage: SecureStorage, demo: bool = False):
         self.engine = engine
@@ -85,12 +93,12 @@ class AppServer:
         self.port: Optional[int] = None
         self.runner: Optional[web.AppRunner] = None
         st = storage.load_settings()
-        self.notifications = bool(st.get("notifications", False))
-        self.smart_ram = bool(st.get("smartRam", False))
+        self.notifications = bool(st.get("notifications", DESKTOP_DEFAULTS["notifications"]))
+        self.smart_ram = bool(st.get("smartRam", DESKTOP_DEFAULTS["smartRam"]))
         self.can_start = not demo and sys.platform == "win32" and bool(getattr(sys, "frozen", False))
         self.start_login = self.can_start and background.startup()
         self.monitor = background.Monitor(self)
-        self.close_to_tray = bool(st.get("closeToTray", False))
+        self.close_to_tray = bool(st.get("closeToTray", DESKTOP_DEFAULTS["closeToTray"]))
         self.show_windows = bool(st.get("showWindows", False))
         self.download_dir = st.get("downloadDir") or default_download_dir()
         self.split_weeks = bool(st.get("splitWeeks", True))
@@ -350,8 +358,8 @@ class AppServer:
         body = await request.json()
         note = None
         restart_needed = False
-        if body.pop("resetDefaults", False):  # indirme klasoru ve bolme sayisi korunur
-            body.update(notifications=False, startLogin=False, smartRam=False, closeToTray=False, showWindows=False, splitWeeks=True, includeAssignments=True, updateMode="otomatik",
+        if body.pop("resetDefaults", False):  # indirme klasoru korunur
+            body.update(DESKTOP_DEFAULTS, startLogin=self.can_start and DESKTOP_DEFAULTS["startLogin"], slotCount=1, showWindows=False, splitWeeks=True, includeAssignments=True, updateMode="otomatik",
                         theme="galaksi", autoNext=True, autoLive=False, marginPct=0)
             note = "Ayarlar varsayılana döndürüldü."
         if "downloadDir" in body:

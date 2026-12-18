@@ -55,3 +55,22 @@ def test_startup_is_opt_in(monkeypatch):
     assert registry.SetValueEx.call_args.args[-1] == f'"{sys.executable}" --startup'
     assert not startup(False)
     registry.DeleteValue.assert_called_once()
+
+
+def test_player_releases_only_idle_browser():
+    from desktop.playwright_player import PlaywrightPlayer
+    async def check():
+        player = PlaywrightPlayer()
+        player.browser = AsyncMock()
+        browser = player.browser
+        player.slots[1] = object()
+        await player.release_idle(0)
+        await player.release_idle(120)
+        browser.close.assert_not_called()
+        player.slots.clear()
+        await player.release_idle(130)
+        await player.release_idle(189)
+        browser.close.assert_not_called()
+        await player.release_idle(190)
+        browser.close.assert_awaited_once()
+    asyncio.run(check())

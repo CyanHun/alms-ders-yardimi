@@ -28,6 +28,27 @@ def suggest_slots(available_mb: float, cores: int, max_slots: int = MAX_SLOTS) -
     return {"suggested": n, "byRam": by_ram, "byCpu": by_cpu, "tight": tight, "reason": reason}
 
 
+def process_memory_mb():
+    """Working sets include shared pages. Sample the process tree sparingly."""
+    import psutil
+    import time
+    now = time.monotonic()
+    when, total = getattr(process_memory_mb, "sample", (-100, 0))
+    if now - when >= 15:
+        root = psutil.Process()
+        total = root.memory_info().rss
+        try:
+            for child in root.children(recursive=True):
+                try:
+                    total += child.memory_info().rss
+                except psutil.Error:
+                    continue
+        except psutil.Error:
+            pass
+        process_memory_mb.sample = now, total
+    return round(total / 1048576)
+
+
 def measure() -> Dict[str, Any]:
     """Bu bilgisayarin olculeri (psutil)."""
     import psutil
@@ -36,6 +57,7 @@ def measure() -> Dict[str, Any]:
         "cpu": round(psutil.cpu_percent()),
         "ram": round(vm.percent),
         "appMb": round(psutil.Process().memory_info().rss / 1048576),
+        "treeMb": process_memory_mb(),
         "totalMb": round(vm.total / 1024 / 1024),
         "availableMb": round(vm.available / 1024 / 1024),
         "cores": psutil.cpu_count(logical=False) or psutil.cpu_count() or 1,

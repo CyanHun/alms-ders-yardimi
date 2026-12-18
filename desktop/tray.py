@@ -98,10 +98,21 @@ class Tray:
             except Exception:
                 log.debug("WebView henüz hazır değil")
 
+    def memory_mode(self, low):
+        try:
+            core = self.window.native.browser.webview.CoreWebView2
+            prop = core.GetType().GetProperty("MemoryUsageTargetLevel")
+            if prop:
+                from System import Enum
+                prop.SetValue(core, Enum.Parse(prop.PropertyType, "Low" if low else "Normal"))
+        except Exception:
+            log.debug("WebView2 bellek hedefi desteklenmiyor", exc_info=True)
+
     def hide(self, form):
         self.icon.Visible = True
         self.set_idle(True)
         form.Hide()
+        self.memory_mode(True)
 
     def refresh(self, *_):
         rows = course_rows(self.server.engine.cached_lessons)
@@ -127,6 +138,7 @@ class Tray:
     def restore(self, *_):
         from System.Windows.Forms import FormWindowState
         form = self.window.native
+        self.memory_mode(False)
         form.Show()
         if form.WindowState == FormWindowState.Minimized:
             form.WindowState = FormWindowState.Normal
