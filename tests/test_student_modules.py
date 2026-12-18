@@ -1,0 +1,85 @@
+import asyncio
+import io
+import time
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from desktop.modules import paket, trust, get
+from test_app_server import _with_server
+
+
+IDS = ("cyan-takvim", "notmatik", "kyk-yemek")
+
+
+def prepare(folder):
+    for mid in IDS:
+        src = Path(__file__).parents[1] / "moduller" / mid
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w") as z:
+            for f in src.rglob("*"):
+                if f.is_file() and "__pycache__" not in f.parts:
+                    z.write(f, f.relative_to(src).as_posix())
+        data = stream.getvalue()
+        meta, prefix, _ = paket.inspect_zip(data, set())
+        assert meta["id"] == mid
+        dest = folder / "extensions" / mid
+        dest.parent.mkdir(exist_ok=True)
+        paket.extract(data, prefix, str(dest))
+        trust.grant(dest)
+
+
+def test_student_modules(tmp_path, monkeypatch):
+    prepare(tmp_path)
+
+    async def check(srv, base, http):
+        srv.engine.client.username = "demo-student"
+        headers = {"X-App-Token": srv.token}
+
+        async def call(route, body=None):
+            async with http.request("GET" if body is None else "POST", base + "/api/m/" + route,
+                                    json=body, headers=headers) as response:
+                assert response.status == 200, await response.text()
+                return await response.json()
+
+        for mid in IDS:
+            assert get(mid).loaded, get(mid).error
+
+        mark = dict(title="Ders", mid=50, weight=40, target=60, minimum=50, credit=3)
+        await call("notmatik/save", mark)
+        res = await call("notmatik/list")
+        assert res["rows"][0]["needed"] == 67 and res["average"] is None
+        mark.update(id=res["rows"][0]["id"], final=75)
+        await call("notmatik/save", mark)
+        assert (await call("notmatik/list"))["average"] == 65
+        await call("notmatik/save", dict(mark, id="", final=100, credit=1))
+        assert (await call("notmatik/list"))["average"] == 68.75
+        await call("notmatik/save", dict(id=mark["id"], delete=True))
+        assert len((await call("notmatik/list"))["rows"]) == 1
+        srv.engine.client.username = "second-student"
+        assert not (await call("notmatik/list"))["rows"]
+        srv.engine.client.username = "demo-student"
+
+        await call("cyan-takvim/save", dict(kind="Sınav", title="Quiz", date="2027-01-10T09:00"))
+        events = (await call("cyan-takvim/list"))["events"]
+        exam = next(e for e in events if e["title"] == "Quiz")
+        assert time.gmtime(exam["at"]).tm_hour == 6
+        await call("cyan-takvim/save", dict(id=exam["id"], delete=True))
+        assert all(e["id"] != exam["id"] for e in (await call("cyan-takvim/list"))["events"])
+
+        assert len((await call("kyk-yemek/cities"))["cities"]) == 81
+        import sys
+        module = sys.modules[get("kyk-yemek").package]
+        assert module.source("İzmir") == "https://kykyemek.org/izmir/"
+        with pytest.raises(ValueError):
+            module.source("../bad")
+
+        async def fixture(city):
+            return module.parse_menu('<div data-date="2026-12-17"><div class="day__meal">Kahvaltı<ul><li>Süt</li></ul></div></div>')
+        monkeypatch.setattr(module, "download", fixture)
+        menu = await call("kyk-yemek/menu", {"city": "Ankara"})
+        assert menu["days"] == {"2026-12-17": {"morning": ["Süt"]}}
+        assert (await call("kyk-yemek/cities"))["selected"] == "Ankara"
+
+    asyncio.run(_with_server(tmp_path, check))

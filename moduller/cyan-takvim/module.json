@@ -1,0 +1,14 @@
+{
+  "id": "cyan-takvim",
+  "title": "Cyan Takvim",
+  "description": "ALMS dersleri, sınavlar, ödevler ve 15 dakika önce hatırlatma.",
+  "version": "1.0.0",
+  "author": "CyanHun",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "accent": "#22d3ee",
+  "permissions": [
+    "ALMS ders programını okur",
+    "Etkinlikleri bilgisayarda saklar ve Windows bildirimi gösterir"
+  ]
+}

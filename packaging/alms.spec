@@ -15,7 +15,7 @@ datas = [(os.path.join(ROOT, "desktop", "ui"), os.path.join("desktop", "ui"))]
 datas += collect_data_files("webview")      # pywebview'in arayuz betikleri
 datas += collect_data_files("playwright")   # Playwright surucusu (node + paket); tarayici degil
 
-hidden = []
+hidden = ["decimal", "html", "html.entities"]
 hidden += collect_submodules("keyring.backends")   # Windows Kimlik Bilgisi Yoneticisi (WinVault)
 hidden += collect_submodules("webview.platforms")  # WebView2 (edgechromium)
 hidden += ["clr", "pythonnet"]

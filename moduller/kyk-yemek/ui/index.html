@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>KYK Yemek</title>
+<link rel="stylesheet" href="/ui/app.css">
+<style>
+body{background:transparent!important;overflow:auto;display:block;padding:2px 3px 24px}
+body::before{display:none}
+main{max-width:1040px;--tone:#fbbf24;--tint:color-mix(in srgb,var(--tone) 12%,var(--surface))}
+[data-theme=aydinlik] main{--tone:#075f79}
+section.card{padding:20px;margin:0 0 16px;min-width:0}
+section h2{font-size:17px;margin:0 0 12px}
+small,.note{color:var(--muted);font-size:12px}
+label{display:grid;gap:6px;font-weight:600;font-size:12px;min-width:0}
+input,select{width:100%;min-width:0;height:40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(134px,1fr));gap:12px;align-items:end}
+.flex{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.space{justify-content:space-between}
+.hero{background:linear-gradient(115deg,var(--tint),var(--surface));border:1px solid var(--line-strong);border-radius:16px;padding:18px 20px;margin-bottom:16px}
+.big{font-size:26px;font-weight:750;letter-spacing:-.6px}
+.tag{color:var(--tone);font-weight:650;background:var(--tint);padding:5px 9px;border-radius:8px;font-size:12px}
+.item{padding:15px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.item strong{display:block;margin:4px 0}
+.grow{flex:1;min-width:130px}
+#err{color:var(--bad);margin-bottom:10px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:15px}
+.btn{justify-content:center}
+p{line-height:1.6}
+</style></head>
+<body><main><div role="alert" id="err"></div><section class="card"><div class="grid"><label>Yurdun bulunduğu il<select id="city"><option value="">İl seç</option></select></label><label>Menü tarihi<input type="date" id="day"></label><button class="btn primary" id="refresh">Menüyü yenile</button></div></section>
+<div class="hero flex space"><div><small id="place">YURT MENÜSÜ</small><div id="date" class="big"></div></div><div class="flex"><button class="btn" id="back" aria-label="Önceki gün">‹</button><button class="btn" id="today">Bugün</button><button class="btn" id="forward" aria-label="Sonraki gün">›</button></div></div>
+<p id="warn" class="note"></p><div id="meals" class="two"></div>
+<p class="note" id="source"></p><p class="note">Kaynak bağımsız bir menü sitesidir. Yurdun duyurusu önceliklidir. Alerjenler ve son dakika değişiklikleri için yemekhaneye danış.</p></main>
+<script>
+"use strict";
+document.documentElement.dataset.theme=parent.document.documentElement.dataset.theme;
+const $=s=>document.querySelector(s);
+function esc(v){const el=document.createElement("span");el.textContent=String(v);return el.innerHTML}
+const trDate=d=>new Date(d+"T12:00:00Z").toLocaleDateString("tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+const local=ts=>new Date(ts+10800000).toISOString().slice(0,16);
+async function api(path,body){
+  const r=await fetch("/api/m/kyk-yemek/"+path,{method:body?"POST":"GET",headers:{"X-App-Token":parent.TOKEN,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  const data=await r.json();
+  if(!r.ok||data.ok===false) throw Error(data.error||"İşlem tamamlanamadı.");
+  $("#err").textContent="";
+  return data;
+}
+window.addEventListener("unhandledrejection",e=>$("#err").textContent=e.reason.message);
+
+let report={};
+const date=$("#day"), city=$("#city");
+date.value=local(Date.now()).slice(0,10);
+function render(){
+  if(!date.value)date.value=local(Date.now()).slice(0,10);
+  $("#place").textContent=city.value||"YURT MENÜSÜ";
+  $("#date").textContent=trDate(date.value);
+  $("#warn").textContent=report.warning||"";
+  const meals=report.days?.[date.value];
+  $("#meals").innerHTML=city.value?["morning","evening"].map((key,i)=>
+    `<section class="card"><h2>${i?"Akşam yemeği":"Kahvaltı"}</h2>${meals?.[key]?.map(food=>'<div class="item">'+esc(food)+'</div>').join("")||'<p class="note">Bu tarih için kayıt yok.</p>'}</section>`).join(""):"Menüyü görmek için bir il seç.";
+  $("#source").textContent=report.source?"Kaynak · "+report.source+(report.time?" · Son erişim "+new Date(report.time*1000).toLocaleString("tr-TR"):""):"";
+}
+async function load(refresh=false){
+  report={}; render();
+  if(!city.value)return;
+  city.disabled=$("#refresh").disabled=true;
+  $("#warn").textContent="Menü alınıyor…";
+  try{report=await api("menu",{city:city.value,refresh})}
+  finally{city.disabled=$("#refresh").disabled=false;render()}
+}
+city.onchange=()=>load();
+date.onchange=render;
+$("#refresh").onclick=()=>load(true);
+$("#back").onclick=()=>{date.stepDown();render()};
+$("#forward").onclick=()=>{date.stepUp();render()};
+$("#today").onclick=()=>{date.value=local(Date.now()).slice(0,10);render()};
+(async()=>{
+  const data=await api("cities");
+  for(const name of data.cities)city.add(new Option(name,name));
+  city.value=data.selected||"";
+  await load();
+})();
+</script></body></html>

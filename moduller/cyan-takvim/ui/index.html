@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>Cyan Takvim</title>
+<link rel="stylesheet" href="/ui/app.css">
+<style>
+body{background:transparent!important;overflow:auto;display:block;padding:2px 3px 24px}
+body::before{display:none}
+main{max-width:1040px;--tone:#22d3ee;--tint:color-mix(in srgb,var(--tone) 12%,var(--surface))}
+[data-theme=aydinlik] main{--tone:#075f79}
+section.card{padding:20px;margin:0 0 16px;min-width:0}
+section h2{font-size:17px;margin:0 0 12px}
+small,.note{color:var(--muted);font-size:12px}
+label{display:grid;gap:6px;font-weight:600;font-size:12px;min-width:0}
+input,select{width:100%;min-width:0;height:40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(134px,1fr));gap:12px;align-items:end}
+.flex{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.space{justify-content:space-between}
+.hero{background:linear-gradient(115deg,var(--tint),var(--surface));border:1px solid var(--line-strong);border-radius:16px;padding:18px 20px;margin-bottom:16px}
+.big{font-size:26px;font-weight:750;letter-spacing:-.6px}
+.tag{color:var(--tone);font-weight:650;background:var(--tint);padding:5px 9px;border-radius:8px;font-size:12px}
+.item{padding:15px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.item strong{display:block;margin:4px 0}
+.grow{flex:1;min-width:130px}
+#err{color:var(--bad);margin-bottom:10px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:15px}
+.btn{justify-content:center}
+p{line-height:1.6}
+</style></head>
+<body><main><div role="alert" id="err"></div><div class="hero"><small>SIRADAKİ ETKİNLİK</small><div class="big" id="next">Takvim yükleniyor…</div><div id="time"></div></div>
+<section class="card"><h2>Etkinlik ekle</h2><form id="form"><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
+<label>Etkinlik adı<input required maxlength="120" name="title" placeholder="Örn. Matematik vizesi"></label>
+<label>Tür<select name="kind"><option>Sınav</option><option>Ödev</option><option>Ders</option><option>Diğer</option></select></label>
+<label>Tarih ve saat · Türkiye<input type="datetime-local" name="date" required min="2000-01-01T00:00" max="2100-12-31T23:59"></label></div><input name="id" type="hidden"><div class="flex" style="margin-top:14px"><button class="btn primary" id="submit">Kaydet</button><button type="button" id="cancel" hidden class="btn">Vazgeç</button></div></form>
+<p id="notify" class="note"></p></section>
+<section class="card"><div class="flex space"><h2>Ajanda</h2><div class="flex"><select style="width:auto" id="filter"><option>Yaklaşan</option><option>Bugün</option><option>Geçmiş</option></select><button id="update" class="btn">Yenile</button></div></div><div id="list"></div></section></main>
+<script>
+"use strict";
+document.documentElement.dataset.theme=parent.document.documentElement.dataset.theme;
+const $=s=>document.querySelector(s);
+function esc(v){const el=document.createElement("span");el.textContent=String(v);return el.innerHTML}
+const trDate=d=>new Date(d+"T12:00:00Z").toLocaleDateString("tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+const local=ts=>new Date(ts+10800000).toISOString().slice(0,16);
+async function api(path,body){
+  const r=await fetch("/api/m/cyan-takvim/"+path,{method:body?"POST":"GET",headers:{"X-App-Token":parent.TOKEN,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  const data=await r.json();
+  if(!r.ok||data.ok===false) throw Error(data.error||"İşlem tamamlanamadı.");
+  $("#err").textContent="";
+  return data;
+}
+window.addEventListener("unhandledrejection",e=>$("#err").textContent=e.reason.message);
+let rows=[];
+const form=$("#form");
+function resetForm(){
+  form.reset();
+  form.elements.id.value="";
+  $("#cancel").hidden=true;
+  $("#submit").textContent="Kaydet";
+}
+$("#cancel").onclick=resetForm;
+form.onsubmit=async e=>{
+  e.preventDefault();
+  $("#submit").disabled=true;
+  try {
+    await api("save",Object.fromEntries(new FormData(form)));
+    resetForm();
+    await refresh();
+  } finally {$("#submit").disabled=false}
+};
+function actions(i){
+  return '<button class="btn sm" data-edit="'+i+'">Düzenle</button><button class="btn sm danger" data-del="'+i+'">Sil</button>';
+}
+$("#list").onclick=async e=>{
+  const d=e.target.dataset;
+  if(d.edit!=null){
+    const item=rows[d.edit];
+    for(const field of form.elements)if(field.name)field.value=field.name==="date"?local(item.at*1000):item[field.name]??"";
+    $("#cancel").hidden=false;
+    $("#submit").textContent="Güncelle";
+    form.elements.title.focus();
+  }else if(d.del!=null){
+    const item=rows[d.del];
+    if(e.target.textContent==="Sil"){
+      e.target.textContent="Silmeyi onayla";
+      setTimeout(()=>e.target.textContent="Sil",3500);
+      return;
+    }
+    await api("save",{id:item.id,delete:true});
+    resetForm();
+    await refresh();
+  }
+};
+function render(){
+  const today=local(Date.now()).slice(0,10);
+  const next=rows.find(r=>r.at*1000>=Date.now());
+  $("#next").textContent=next?.title||"Yaklaşan etkinlik yok";
+  const stamp=r=>local(r.at*1000);
+  $("#time").textContent=next?trDate(stamp(next).slice(0,10))+" · "+stamp(next).slice(11):"";
+  const mode=$("#filter").selectedIndex;
+  let group="", html="";
+  const ids=rows.map((_,i)=>i);
+  if(mode===2)ids.reverse();
+  for(const i of ids){
+    const r=rows[i], day=stamp(r).slice(0,10);
+    if(mode===1?day!==today:mode===2?r.at*1000>=Date.now():r.at*1000<Date.now())continue;
+    if(group!==day){group=day;html+='<p class="note">'+trDate(day)+'</p>'}
+    html+=`<div class="item flex"><b>${stamp(r).slice(11)}</b><span class="tag">${r.kind}</span><strong class="grow">${esc(r.title)}</strong>${r.kind==="ALMS"?"":actions(i)}</div>`;
+  }
+  $("#list").innerHTML=html||'<p class="note">Bu aralıkta etkinlik yok. ALMS dersleri tarama sonrası eklenir.</p>';
+}
+async function refresh(){
+  const data=await api("list");
+  rows=data.events;
+  $("#notify").textContent=data.notify?"Cyan açıkken etkinlikten 15 dakika önce hatırlatma gönderilir.":"Hatırlatmalar için Ayarlar’dan Windows bildirimlerini aç.";
+  render();
+}
+$("#filter").onchange=render;
+$("#update").onclick=refresh;
+refresh();
+setInterval(()=>{if(!document.hidden) refresh()},60000);
+</script></body></html>

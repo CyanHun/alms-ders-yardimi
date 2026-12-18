@@ -1,0 +1,14 @@
+{
+  "id": "kyk-yemek",
+  "title": "KYK Yemek",
+  "description": "İl seçerek kahvaltı ve akşam menülerini gör. Kayıtlı günlere çevrimdışı eriş.",
+  "version": "1.0.0",
+  "author": "CyanHun",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "accent": "#fbbf24",
+  "permissions": [
+    "Seçilen ilin menüsünü kykyemek.org üzerinden alır",
+    "İl tercihini ve menüleri yerel olarak saklar"
+  ]
+}

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>Notmatik</title>
+<link rel="stylesheet" href="/ui/app.css">
+<style>
+body{background:transparent!important;overflow:auto;display:block;padding:2px 3px 24px}
+body::before{display:none}
+main{max-width:1040px;--tone:#c4b5fd;--tint:color-mix(in srgb,var(--tone) 12%,var(--surface))}
+[data-theme=aydinlik] main{--tone:#075f79}
+section.card{padding:20px;margin:0 0 16px;min-width:0}
+section h2{font-size:17px;margin:0 0 12px}
+small,.note{color:var(--muted);font-size:12px}
+label{display:grid;gap:6px;font-weight:600;font-size:12px;min-width:0}
+input,select{width:100%;min-width:0;height:40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(134px,1fr));gap:12px;align-items:end}
+.flex{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.space{justify-content:space-between}
+.hero{background:linear-gradient(115deg,var(--tint),var(--surface));border:1px solid var(--line-strong);border-radius:16px;padding:18px 20px;margin-bottom:16px}
+.big{font-size:26px;font-weight:750;letter-spacing:-.6px}
+.tag{color:var(--tone);font-weight:650;background:var(--tint);padding:5px 9px;border-radius:8px;font-size:12px}
+.item{padding:15px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.item strong{display:block;margin:4px 0}
+.grow{flex:1;min-width:130px}
+#err{color:var(--bad);margin-bottom:10px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:15px}
+.btn{justify-content:center}
+p{line-height:1.6}
+</style></head>
+<body><main><div role="alert" id="err"></div><div class="hero flex space"><div><small>KREDİ AĞIRLIKLI ORTALAMA</small><div class="big" id="avg">—</div></div><b class="tag" id="count"></b></div>
+<section class="card"><h2>Not hesapla</h2><form id="form"><label>Ders adı<input required name="title" placeholder="Örn. İstatistik" maxlength="120"></label>
+<div class="grid" style="margin-top:12px"><label>Vize notu<input type="number" min="0" max="100" step="0.01" required value="" name="mid"></label><label>Vize ağırlığı (%)<input type="number" min="0" max="99" step="0.01" required value="40" name="weight"></label><label>Geçme puanı<input type="number" min="0" max="100" step="0.01" required value="60" name="target"></label><label>Final barajı<input type="number" min="0" max="100" step="0.01" required value="0" name="minimum"></label><label>Kredi<input type="number" min="1" max="100" step="0.01" required value="3" name="credit"></label><label>Final (isteğe bağlı)<input type="number" min="0" max="100" step="0.01"  value="" name="final"></label></div>
+<p id="preview"></p><input name="id" type="hidden"><div class="flex" style="margin-top:14px"><button class="btn primary" id="submit">Kaydet</button><button type="button" id="cancel" hidden class="btn">Vazgeç</button></div></form><p class="note">Final ağırlığı vizeden kalan yüzdedir. Hesap 100 üzerinden yapılır. Çan eğrisi ve okulun özel yuvarlama kuralları dahil değildir.</p></section>
+<section class="card"><h2>Derslerim</h2><div id="list"></div></section></main>
+<script>
+"use strict";
+document.documentElement.dataset.theme=parent.document.documentElement.dataset.theme;
+const $=s=>document.querySelector(s);
+function esc(v){const el=document.createElement("span");el.textContent=String(v);return el.innerHTML}
+const trDate=d=>new Date(d+"T12:00:00Z").toLocaleDateString("tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"UTC"});
+const local=ts=>new Date(ts+10800000).toISOString().slice(0,16);
+async function api(path,body){
+  const r=await fetch("/api/m/notmatik/"+path,{method:body?"POST":"GET",headers:{"X-App-Token":parent.TOKEN,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  const data=await r.json();
+  if(!r.ok||data.ok===false) throw Error(data.error||"İşlem tamamlanamadı.");
+  $("#err").textContent="";
+  return data;
+}
+window.addEventListener("unhandledrejection",e=>$("#err").textContent=e.reason.message);
+let rows=[];
+const form=$("#form");
+function resetForm(){
+  form.reset();
+  form.elements.id.value="";
+  $("#cancel").hidden=true;
+  $("#submit").textContent="Kaydet";
+}
+$("#cancel").onclick=resetForm;
+form.onsubmit=async e=>{
+  e.preventDefault();
+  $("#submit").disabled=true;
+  try {
+    await api("save",Object.fromEntries(new FormData(form)));
+    resetForm();
+    await refresh();
+  } finally {$("#submit").disabled=false}
+};
+function actions(i){
+  return '<button class="btn sm" data-edit="'+i+'">Düzenle</button><button class="btn sm danger" data-del="'+i+'">Sil</button>';
+}
+$("#list").onclick=async e=>{
+  const d=e.target.dataset;
+  if(d.edit!=null){
+    const item=rows[d.edit];
+    for(const field of form.elements)if(field.name)field.value=field.name==="date"?local(item.at*1000):item[field.name]??"";
+    $("#cancel").hidden=false;
+    $("#submit").textContent="Güncelle";
+    form.elements.title.focus();
+  }else if(d.del!=null){
+    const item=rows[d.del];
+    if(e.target.textContent==="Sil"){
+      e.target.textContent="Silmeyi onayla";
+      setTimeout(()=>e.target.textContent="Sil",3500);
+      return;
+    }
+    await api("save",{id:item.id,delete:true});
+    resetForm();
+    await refresh();
+  }
+};
+function preview(){
+  const f=Object.fromEntries(new FormData(form));
+  const required=Math.ceil(Math.max(+f.minimum,(100*f.target-f.mid*f.weight)/(100-f.weight))-1e-9);
+  $("#preview").textContent=!f.mid||!form.elements.mid.validity.valid||!form.elements.weight.validity.valid?"Vize notunu girerek gereken final puanını gör.":required>100?"Bu koşullarda 100 puan yetmiyor.":"Gereken en düşük tam sayı final notu: "+required;
+}
+form.oninput=preview;
+form.onreset=()=>queueMicrotask(preview);
+$("#list").addEventListener("click",preview);
+async function refresh(){
+  const data=await api("list");
+  rows=data.rows;
+  $("#avg").textContent=data.average==null?"—":data.average.toLocaleString("tr-TR")+" / 100";
+  $("#count").textContent=rows.filter(r=>r.score!=null).length+" / "+rows.length+" ders hesaplandı";
+  $("#list").innerHTML=rows.map((r,i)=>`<div class="item flex"><div class="grow"><strong>${esc(r.title)}</strong><small>${r.credit} kredi · Vize ${r.mid} (%${r.weight}) · Final ${r.final??"—"}</small></div><span class="tag">${r.score==null?(r.needed>100?"Hedefe ulaşılamıyor":"Finalde en az "+r.needed):r.score.toFixed(2)+(r.passed?" · Geçti":" · Kaldı")}</span>${actions(i)}</div>`).join("")||'<p class="note">Henüz ders yok. Finali boş bırakarak da hedef kaydedebilirsin.</p>';
+}
+preview();refresh();
+</script></body></html>

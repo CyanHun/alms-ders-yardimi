@@ -79,6 +79,10 @@ async function load() {
 
 function render() {
   const loggedIn = S.app.loggedIn;
+  if (MP.id && (!loggedIn || MP.owner !== S.account.username)) {
+    $("#module-frame").src = "about:blank";
+    MP.id = null;
+  }
   $("#login-view").hidden = loggedIn;
   $("#app-view").hidden = !loggedIn;
   if (!loggedIn) { renderSavedAccounts(); return; }
@@ -492,7 +496,7 @@ function renderModulePage(id) {
   const m = (S.modules || []).find((x) => x.id === id);
   if (!m) { $("#mp-title").textContent = "Modül bulunamadı"; return; }
   if (MP.id !== id) {
-    MP.id = id; MP.tab = "ana"; MP.formKey = "";
+    MP.id = id; MP.owner = S.account.username; MP.tab = "ana"; MP.formKey = "";
     const frame = $("#module-frame");
     frame.src = `/modules/${encodeURIComponent(id)}/index.html`;
     frame.onload = () => { try { frame.contentDocument.documentElement.dataset.theme = document.documentElement.dataset.theme; } catch (e) { /* sessiz */ } };
@@ -569,11 +573,11 @@ function renderModules() {
   if ($("#mod-rows").innerHTML !== rows) $("#mod-rows").innerHTML = rows;
   if (MD.tab === "kesfet") {
     const html = MD.message ? esc(MD.message) : MD.catalog.filter(c =>
-      (c.title + " " + c.id + (c.id === "gsb-pulse" ? " kyk yurt wifi kota" : "")).toLocaleLowerCase("tr").includes(q)).map(c =>
+      (c.title + " " + c.id + " " + (c.summary || "")).toLocaleLowerCase("tr").includes(q)).map(c =>
       `<article class="cat-card">
        <div class="mtile" aria-hidden="true">${c.id === "gsb-pulse" ? '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8Q12 0 22 8M5 12Q12 6 19 12M8 16Q12 12 16 16"/><circle cx="12" cy="19" r="1"/></svg>' : '<svg class="ic"><use href="#i-modul"/></svg>'}</div>
        <div class="cat-info"><h3>${esc(c.title)} <span class="chip">v${esc(c.version)}</span></h3>
-       ${c.id === "gsb-pulse" ? '<p>KYK yurt Wi-Fi bağlantısı, kota geçmişi ve günlük kullanım raporu.</p>' : ""}
+       ${c.summary ? "<p>" + esc(c.summary) + "</p>" : ""}
        <small class="muted">${esc(c.description)}</small></div>
        <button class="btn primary" data-store="${esc(c.id)}" ${c.status === "Kurulu" ? "disabled" : ""}>${esc(c.status)}</button></article>`).join("") || "Uygun modül bulunamadı.";
     if ($("#mod-detail").innerHTML !== html) $("#mod-detail").innerHTML = html;

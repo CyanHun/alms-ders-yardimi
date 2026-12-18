@@ -107,13 +107,16 @@ class ModuleContext:
 
     def add_background(self, coro_fn: Callable) -> None:
         """Uygulama acilinca calisan, kapanirken iptal edilen arka plan gorevi: coro_fn() bir coroutine dondurmeli."""
+        task = None
+
         async def _start(app):
-            app[f"modul_gorev_{self.id}_{len(app)}"] = asyncio.create_task(coro_fn())
+            nonlocal task
+            task = asyncio.create_task(coro_fn())
 
         async def _stop(app):
-            for k in [k for k in app if str(k).startswith(f"modul_gorev_{self.id}_")]:
-                app[k].cancel()
-                await asyncio.gather(app[k], return_exceptions=True)
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
         self._app.on_startup.append(_start)
         self._app.on_cleanup.append(_stop)
 

@@ -1,0 +1,13 @@
+{
+  "id": "notmatik",
+  "title": "Notmatik",
+  "description": "Vize ve finalden geçme notunu, gereken puanı ve kredi ağırlıklı ortalamayı hesapla.",
+  "version": "1.0.0",
+  "author": "CyanHun",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "accent": "#c4b5fd",
+  "permissions": [
+    "Ders ve notları bu bilgisayarda hesaba göre saklar"
+  ]
+}
