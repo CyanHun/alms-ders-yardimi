@@ -52,7 +52,7 @@ pre{white-space:pre-wrap;background:var(--tint);border-radius:10px;padding:10px 
 
 <section class="card">
   <div class="grid">
-    <label>İl<select id="city"><option value="">İl seç</option></select></label>
+    <label><span>İl <small id="cityHint" class="note" aria-live="polite"></small></span><select id="city" title="Harf yazarak il ara"><option value="">İl seç</option></select></label>
     <label>Yurt<select id="dorm" disabled></select></label>
     <label>Menü tarihi<input type="date" id="day"></label>
   </div>
@@ -130,19 +130,98 @@ const stamp=s=>new Date(s*1000).toLocaleString("tr-TR",{dateStyle:"short",timeSt
 const local=ts=>new Date(ts+10800000).toISOString().slice(0,16);
 const todayIso=()=>local(Date.now()).slice(0,10);
 const addDays=(d,n)=>new Date(Date.parse(d+"T12:00:00Z")+n*864e5).toISOString().slice(0,10);
-async function api(path,body){
+async function api(path,body,signal){
   let r,data;
-  try{r=await fetch("/api/m/kyk-yemek/"+path,{method:body?"POST":"GET",headers:{"X-App-Token":parent.TOKEN,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});data=await r.json()}
-  catch{throw Error("Uygulama sunucusuna ulaşılamadı.")}
+  try{r=await fetch("/api/m/kyk-yemek/"+path,{method:body?"POST":"GET",headers:{"X-App-Token":parent.TOKEN,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined,signal});data=await r.json()}
+  catch(e){if(e?.name==="AbortError")throw e;throw Error("Uygulama sunucusuna ulaşılamadı.")}
   if(!r.ok||data.ok===false)throw Error(data.error||"İşlem tamamlanamadı.");
   $("#err").textContent="";
   return data;
 }
-window.addEventListener("unhandledrejection",e=>{$("#err").textContent=e.reason?.message||"Beklenmeyen hata."});
+window.addEventListener("unhandledrejection",e=>{if(e.reason?.name==="AbortError")return;$("#err").textContent=e.reason?.message||"Beklenmeyen hata."});
 async function busy(btn,fn){btn.disabled=true;try{return await fn()}finally{btn.disabled=false}}
 
-const city=$("#city"),dorm=$("#dorm"),date=$("#day");
-let presets={},custom={},localDays={},cityReport={},showCity=false,cityLoading=false;
+const city=$("#city"),dorm=$("#dorm"),date=$("#day"),cityHint=$("#cityHint");
+let presets={},custom={},localDays={},cityReport={},showCity=false,cityLoading=false,localReady=false;
+let selSeq=0,citySeq=0,selCtrl=null,cityCtrl=null,cityPendingKey="";
+const cityKey=()=>city.value+"|"+date.value;
+const autoCity=()=>!!dorm.value&&localReady&&!localDays[date.value];
+const wantCity=()=>!!city.value&&(!dorm.value||showCity||autoCity());
+const TR_FOLD={"ç":"c","ğ":"g","ı":"i","i":"i","ö":"o","ş":"s","ü":"u","â":"a","î":"i","û":"u"};
+const trLower=s=>String(s||"").replace(/İ/g,"i").replace(/I/g,"ı").toLocaleLowerCase("tr-TR");
+const asciiFold=s=>trLower(s).replace(/[çğıöşüâîû]/g,ch=>TR_FOLD[ch]||ch).normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const hasTrSpec=s=>/[çğıöşüÇĞİÖŞÜ]/.test(s);
+const sameLetter=(a,b)=>hasTrSpec(a)||hasTrSpec(b)?trLower(a)===trLower(b):asciiFold(a)===asciiFold(b);
+let typeBuf="",typeTimer=0;
+function clearType(){typeBuf="";if(typeTimer){clearTimeout(typeTimer);typeTimer=0}cityHint.textContent=""}
+function touchType(){if(typeTimer)clearTimeout(typeTimer);typeTimer=setTimeout(clearType,900);cityHint.textContent=typeBuf?"· "+typeBuf:""}
+function findCityMatches(q){
+  if(!q)return[];
+  const opts=Array.from(city.options).filter(o=>o.value);
+  if(hasTrSpec(q)){
+    const tq=trLower(q);
+    const exact=opts.filter(o=>trLower(o.text).startsWith(tq));
+    if(exact.length)return exact;
+  }
+  const fq=asciiFold(q);
+  return opts.filter(o=>asciiFold(o.text).startsWith(fq));
+}
+function pickCityOption(opt){
+  if(!opt||opt.value===city.value)return;
+  city.value=opt.value;
+  city.dispatchEvent(new Event("change",{bubbles:true}));
+}
+city.addEventListener("blur",clearType);
+city.addEventListener("mousedown",clearType);
+city.addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==="Escape"){if(typeBuf){clearType();e.preventDefault()}return}
+  if(e.key==="Backspace"){
+    if(!typeBuf)return;
+    e.preventDefault();
+    typeBuf=typeBuf.slice(0,-1);
+    if(!typeBuf){clearType();return}
+    touchType();
+    const m=findCityMatches(typeBuf);
+    if(m.length)pickCityOption(m[0]);
+    return;
+  }
+  if(e.key.length!==1){if(typeBuf&&["ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Enter","Tab"].includes(e.key))clearType();return}
+  if(!/\p{L}/u.test(e.key)&&!(typeBuf&&(e.key===" "||e.key==="-")))return;
+  e.preventDefault();
+  const ch=e.key;
+  let target=null;
+  if(!typeBuf){
+    const m=findCityMatches(ch);
+    if(m.length){
+      const cur=m.findIndex(o=>o.value===city.value);
+      target=m[cur>=0?(cur+1)%m.length:0];
+      typeBuf=ch;
+    }
+  }else{
+    const next=typeBuf+ch;
+    const mNext=findCityMatches(next);
+    if(mNext.length){
+      typeBuf=next;
+      target=mNext[0];
+    }else if(typeBuf.length===1&&sameLetter(typeBuf,ch)){
+      const mSame=findCityMatches(typeBuf);
+      if(mSame.length){
+        const cur=mSame.findIndex(o=>o.value===city.value);
+        target=mSame[(cur+1)%mSame.length];
+      }
+    }else{
+      const mCh=findCityMatches(ch);
+      if(mCh.length){
+        const cur=mCh.findIndex(o=>o.value===city.value);
+        target=mCh[cur>=0?(cur+1)%mCh.length:0];
+        typeBuf=ch;
+      }
+    }
+  }
+  if(typeBuf)touchType();
+  if(target)pickCityOption(target);
+});
 date.value=todayIso();
 
 function dormList(){return{preset:presets[city.value]||[],own:custom[city.value]||[]}}
@@ -164,7 +243,7 @@ function mealCards(box,meals,emptyText){
     const card=el("section","card");card.append(el("h2",null,title));
     const list=meals?.[key];
     if(list?.length)for(const food of list)card.append(el("div","item",food));
-    else card.append(el("p","note",emptyText));
+    else card.append(el("p","note",typeof emptyText==="string"?emptyText:emptyText[key]));
     return card;
   }));
 }
@@ -192,15 +271,23 @@ function renderCity(){
   banner.className="banner"+(inDorm?" strong":"");
   banner.replaceChildren();
   if(inDorm){
+    const auto=autoCity();
     banner.append(el("strong",null,"Bu yurt verisi değildir. "),
+      auto?shortDate(d)+" için yurdun yerel kaydı olmadığından il menüsü otomatik gösteriliyor. ":"",
       "Aşağıdaki liste "+city.value+" il geneli kaynağıdır; ",el("strong",null,dorm.value),
-      " yurdunun menüsü farklı olabilir. Yalnızca karşılaştırma için gösterilir.");
+      " yurdunun menüsü farklı olabilir."+(auto?"":" Yalnızca karşılaştırma için gösterilir."));
   }else banner.append(el("strong",null,"İl geneli menü. "),"Belirli bir yurda ait değildir; yurduna özel menü için yukarıdan yurt seç veya ekle.");
-  $("#cityWarn").textContent=cityLoading?"İl menüsü alınıyor…":cityReport.warning||"";
-  mealCards($("#cityMeals"),cityReport.days?.[d],cityLoading?"Yükleniyor…":"Bu tarih için il geneli kayıt yok.");
-  $("#citySource").textContent=cityReport.source
-    ?"Kaynak · İl geneli · "+cityReport.source+" · Tarih "+shortDate(d)+(cityReport.time?" · Son erişim "+stamp(cityReport.time):" · Henüz alınamadı")
+  const report=cityReport.key===cityKey()?cityReport:{};
+  $("#cityWarn").textContent=cityLoading?"İl menüsü alınıyor…":report.warning||"";
+  const notes=report.notes||{};
+  mealCards($("#cityMeals"),report.meals,cityLoading?"Yükleniyor…":report.key?{
+    morning:notes.morning||"Bu tarih için il kahvaltı menüsü bulunamadı.",
+    evening:notes.evening||"Bu tarih için il akşam menüsü bulunamadı."}:"Bu tarih için il geneli kayıt yok.");
+  const src=$("#citySource");
+  src.textContent=report.sources
+    ?"Kaynak · İl geneli ("+report.city+") · kykyurtmenu.com · Tarih "+shortDate(report.date)+(report.time?" · Son erişim "+stamp(report.time):" · Henüz alınamadı")
     :"";
+  src.title=report.sources?Object.values(report.sources).join("\n"):"";
 }
 
 function render(){
@@ -215,7 +302,7 @@ function render(){
   kind.textContent=!c?"Menü":inDorm?"Yurt menüsü · yerel kayıt":"İl geneli menü";
   $("#place").textContent=c?c+" · "+(inDorm?dorm.value:"belirli bir yurt değil"):"";
   $("#dormView").hidden=!(c&&inDorm);
-  $("#cityBox").hidden=!(c&&(!inDorm||showCity));
+  $("#cityBox").hidden=!wantCity();
   if(c&&inDorm){
     const e=localDays[d];
     mealCards($("#dormMeals"),e,"Bu tarih için yerel kayıt yok.");
@@ -226,31 +313,112 @@ function render(){
     $("#remove").disabled=!e;
     renderSaved();
     const t=$("#toggleCity");
+    t.hidden=autoCity();
     t.textContent=showCity?"İl geneli menüyü gizle":"İl geneli menüyü ayrıca göster ("+c+")";
     t.setAttribute("aria-expanded",String(showCity));
   }
   if(!$("#cityBox").hidden)renderCity();
 }
 
+function abortPending(){
+  selSeq++;citySeq++;
+  if(selCtrl){selCtrl.abort();selCtrl=null}
+  if(cityCtrl){cityCtrl.abort();cityCtrl=null}
+}
+
+function clearMenuState(){
+  showCity=false;cityReport={};localDays={};cityLoading=false;localReady=false;cityPendingKey="";
+  $("#refresh").disabled=false;
+  $("#err").textContent="";
+  $("#cityWarn").textContent="";
+  $("#cityMeals").replaceChildren();
+  $("#citySource").textContent="";
+  $("#dormMeals").replaceChildren();
+  $("#dormSource").textContent="";
+  fillEditor();
+}
+
+function abortCity(){
+  citySeq++;
+  if(cityCtrl){cityCtrl.abort();cityCtrl=null}
+  cityPendingKey="";cityLoading=false;
+  $("#refresh").disabled=false;
+}
+
+// İl/tarih için il menüsü gerekiyorsa ve elde yoksa ister; başka il/tarih için bekleyen isteği iptal eder.
+function syncCity(){
+  const key=cityKey();
+  let changed=false;
+  if(cityPendingKey&&cityPendingKey!==key){abortCity();changed=true}
+  if(!wantCity()||cityReport.key===key||cityPendingKey===key){if(changed)render();return Promise.resolve()}
+  return loadCity();
+}
+
 async function loadCity(refresh=false){
-  if(!city.value)return;
-  cityLoading=true;cityReport={};render();
+  const targetCity=city.value,targetDate=date.value,key=cityKey();
+  if(!targetCity||!targetDate)return;
+  if(cityCtrl)cityCtrl.abort();
+  const ctrl=new AbortController();
+  cityCtrl=ctrl;
+  const seq=++citySeq;
+  cityPendingKey=key;cityLoading=true;
+  if(cityReport.key!==key)cityReport={};
+  $("#cityWarn").textContent="";
+  $("#citySource").textContent="";
   $("#refresh").disabled=true;
-  try{cityReport=await api("menu",{city:city.value,refresh})}
-  finally{cityLoading=false;$("#refresh").disabled=false;render()}
+  render();
+  try{
+    const data=await api("menu",{city:targetCity,date:targetDate,refresh},ctrl.signal);
+    if(seq!==citySeq||cityKey()!==key)return;
+    if(data.city!==targetCity||data.date!==targetDate)throw Error("Sunucu başka bir il veya tarih için yanıt verdi; yanıt atıldı.");
+    cityReport={...data,key};
+  }catch(e){
+    if(e?.name==="AbortError"||seq!==citySeq||cityKey()!==key)return;
+    cityReport={key,city:targetCity,date:targetDate,warning:e?.message||"İl menüsü alınamadı."};
+  }finally{
+    if(seq===citySeq){
+      cityCtrl=null;
+      cityPendingKey="";
+      cityLoading=false;
+      $("#refresh").disabled=false;
+      render();
+    }
+  }
 }
 
 async function choose(){
-  showCity=false;cityReport={};localDays={};
-  const r=await api("select",{city:city.value,dorm:dorm.value});
-  localDays=r.days||{};
-  fillEditor();render();
-  if(!dorm.value)await loadCity();
+  abortPending();
+  clearMenuState();
+  const targetCity=city.value,targetDorm=dorm.value;
+  if(!targetCity){render();return}
+  const ctrl=new AbortController();
+  selCtrl=ctrl;
+  const seq=selSeq;
+  if(!targetDorm){cityLoading=true;$("#refresh").disabled=true}
+  render();
+  try{
+    const r=await api("select",{city:targetCity,dorm:targetDorm},ctrl.signal);
+    if(seq!==selSeq||city.value!==targetCity||dorm.value!==targetDorm)return;
+    localDays=r.days||{};localReady=true;
+    if(!targetDorm){cityLoading=false;$("#refresh").disabled=false}
+    fillEditor();render();
+    await syncCity();
+  }catch(e){
+    if(e?.name==="AbortError"||seq!==selSeq||city.value!==targetCity||dorm.value!==targetDorm)return;
+    cityLoading=false;$("#refresh").disabled=false;render();
+    throw e;
+  }finally{
+    if(seq===selSeq)selCtrl=null;
+  }
 }
 
-city.onchange=async()=>{fillDorms();if(!city.value){render();return}await choose()};
+city.onchange=async()=>{
+  fillDorms();
+  if(!city.value){abortPending();clearMenuState();render();return}
+  await choose();
+};
 dorm.onchange=choose;
-const moved=()=>{fillEditor();render()};
+const moved=()=>{fillEditor();render();syncCity()};
 date.onchange=moved;
 $("#back").onclick=()=>{date.value=addDays(date.value||todayIso(),-1);moved()};
 $("#forward").onclick=()=>{date.value=addDays(date.value||todayIso(),1);moved()};
@@ -258,13 +426,13 @@ $("#today").onclick=()=>{date.value=todayIso();moved()};
 $("#refresh").onclick=()=>loadCity(true);
 $("#toggleCity").onclick=async()=>{
   showCity=!showCity;render();
-  if(showCity&&cityReport.city!==city.value&&!cityLoading)await loadCity();
+  await syncCity();
 };
 
 $("#addDorm").onclick=()=>busy($("#addDorm"),async()=>{
   const r=await api("dorm/add",{city:city.value,name:$("#newDorm").value});
   custom=r.custom||{};fillDorms(r.dorm);$("#newDorm").value="";
-  showCity=false;localDays=r.days||{};fillEditor();render();
+  showCity=false;localDays=r.days||{};localReady=true;fillEditor();render();syncCity();
 });
 $("#newDorm").onkeydown=e=>{if(e.key==="Enter")$("#addDorm").click()};
 $("#delDorm").onclick=()=>busy($("#delDorm"),async()=>{
@@ -276,12 +444,12 @@ $("#delDorm").onclick=()=>busy($("#delDorm"),async()=>{
 const lines=v=>v.split("\n").map(s=>s.trim()).filter(Boolean);
 $("#save").onclick=()=>busy($("#save"),async()=>{
   const r=await api("local/save",{city:city.value,dorm:dorm.value,date:date.value,morning:lines($("#edMorning").value),evening:lines($("#edEvening").value)});
-  localDays=r.days||{};fillEditor();render();$("#edState").textContent="Kaydedildi ✓";
+  localDays=r.days||{};fillEditor();render();syncCity();$("#edState").textContent="Kaydedildi ✓";
 });
 $("#remove").onclick=()=>busy($("#remove"),async()=>{
   if(!confirm(shortDate(date.value)+" tarihli yerel kayıt silinsin mi?"))return;
   const r=await api("local/delete",{city:city.value,dorm:dorm.value,date:date.value});
-  localDays=r.days||{};fillEditor();render();$("#edState").textContent="Silindi";
+  localDays=r.days||{};fillEditor();render();syncCity();$("#edState").textContent="Silindi";
 });
 
 function sampleText(){
@@ -313,7 +481,7 @@ $("#impCheck").onclick=()=>busy($("#impCheck"),async()=>showImport(await api("lo
 $("#impRun").onclick=()=>busy($("#impRun"),async()=>{
   const r=await api("local/import",importBody(false));
   showImport(r,!r.errors?.length);
-  if(r.days){localDays=r.days;fillEditor();render()}
+  if(r.days){localDays=r.days;fillEditor();render();syncCity()}
 });
 
 (async()=>{

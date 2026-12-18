@@ -26,7 +26,7 @@ small,#note{color:var(--muted);line-height:1.6}
 <script>
 const $=id=>document.getElementById(id);
 let files=[],mode='merge',busy=false;
-const tools={merge:['⊕','Birleştir','Birden fazla PDF’yi sırala ve birleştir'],split:['✂','Sayfa ayır','Seçtiğin sayfaları yeni bir PDF’ye aktar'],compress:['⇲','Sıkıştır','Görüntü kalitesini koruyarak boyutu azalt'],images:['▧','Görselden PDF','JPG ve PNG görsellerini sırayla PDF’ye dönüştür']};
+const tools={merge:['⊕','Birleştir','Birden fazla PDF’yi sırala ve birleştir'],split:['✂','Sayfa ayır','Seçtiğin sayfaları yeni bir PDF’ye aktar'],compress:['⇲','Sıkıştır','Görüntü kalitesini koruyarak boyutu azalt'],images:['▧','Görselden PDF','JPG ve PNG görsellerini sırayla PDF’ye dönüştür'],office:['⎘','Office’ten PDF','Word (.docx), PowerPoint (.pptx) veya Excel (.xlsx) dosyasını tek tek PDF’ye dönüştür']};
 for(const [key,[icon,label]] of Object.entries(tools)){
  const b=document.createElement('button');b.className='card';b.id=key;b.innerHTML='<strong>'+icon+'</strong><b>'+label+'</b>';
  b.onclick=()=>{if(busy)return;if(key!==mode){files=[];$('result').textContent=''}mode=key;render()};$('tools').append(b)
@@ -34,7 +34,8 @@ for(const [key,[icon,label]] of Object.entries(tools)){
 function render(){
  for(const key of Object.keys(tools))$(key).setAttribute('aria-pressed',String(key===mode));
  $('hint').textContent=tools[mode][2];$('selection').hidden=mode!=='split';
- $('files').accept=mode==='images'?'.jpg,.jpeg,.png':'.pdf';$('files').multiple=['merge','images'].includes(mode);
+ $('files').accept={images:'.jpg,.jpeg,.png',office:'.docx,.pptx,.xlsx'}[mode]||'.pdf';
+ $('note').textContent=mode==='office'?'Dosya bu bilgisayardaki Microsoft Office ile dönüştürülür; makrolar ve dış bağlantılar çalıştırılmaz. Çıktı İndirilenler / Cyan PDF klasörüne kaydedilir.':'Dosyalar cihazında işlenir. Çıktı İndirilenler / Cyan PDF klasörüne kaydedilir.';$('files').multiple=['merge','images'].includes(mode);
  $('queue').replaceChildren();
  files.forEach((file,i)=>{
  const row=document.createElement('div'),name=document.createElement('span');
@@ -47,6 +48,7 @@ function render(){
 }
 function add(list){
  if(busy||!list.length)return;
+ if(mode==='office'&&![...list].every(f=>/\.(docx|pptx|xlsx)$/i.test(f.name))){$('result').textContent='Yalnız .docx, .pptx veya .xlsx dosyası seç.';return}
  const next=$('files').multiple?files.concat([...list]):[...list];
  if(next.length>($('files').multiple?30:1)||next.reduce((n,f)=>n+f.size,0)>20971520){$('result').textContent='Dosya sayısını veya boyutunu azalt.';return}
  files=next;$('result').textContent='';render()
@@ -61,7 +63,7 @@ async function call(path,body){
  catch{$('result').textContent='İşlem tamamlanamadı. Dosyaları kontrol et.'}
 }
 $('folder').onclick=()=>call('folder');
-$('run').onclick=async()=>{busy=true;render();$('result').textContent='İşleniyor…';const data=new FormData();
+$('run').onclick=async()=>{busy=true;render();$('result').textContent=mode==='office'?'Office ile dönüştürülüyor… Bu işlem birkaç dakika sürebilir.':'İşleniyor…';const data=new FormData();
  files.forEach(f=>data.append('file',f));await call('process?mode='+mode+'&pages='+encodeURIComponent($('pages').value),data);busy=false;render()};
 render()
 </script></html>

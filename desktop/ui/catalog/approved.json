@@ -43,26 +43,26 @@
     "fingerprint": "cf217078e61a6410072d25514c66a994d8f6181f28377e570bc726d7534b37a7"
   },
   "kyk-yemek": {
-    "version": "1.1.0",
+    "version": "1.2.0",
     "author": "CyanHun",
     "title": "KYK Yemek",
     "license": "MIT",
-    "description": "Yurdunu seç, kahvaltı ve akşam menüsünü tarihe göre kaydet, toplu içe aktar. İl geneli menü ayrı ve etiketli gösterilir; kayıtlar çevrimdışı çalışır.",
+    "description": "Yurdunu seç, kahvaltı ve akşam menüsünü tarihe göre kaydet, toplu içe aktar. Yerel kayıt yoksa il geneli menü etiketli olarak gösterilir; kayıtlar çevrimdışı çalışır.",
     "permissions": [
-      "İl geneli menüyü yalnızca istendiğinde kykyemek.org üzerinden alır",
-      "İl ve yurt tercihini, özel yurt adlarını ve yerel menü kayıtlarını bu cihazda saklar"
+      "İl geneli menüyü seçilen il ve tarih için kykyurtmenu.com üzerinden alır (kahvaltı ve akşam ayrı sayfa)",
+      "İl ve yurt tercihini, özel yurt adlarını, yerel menü kayıtlarını ve il menüsü önbelleğini bu cihazda saklar"
     ],
     "accent": "#fbbf24",
     "features": [
-      "İl genelini ve yurt duyurularını ayrı gör.",
-      "Kahvaltı ve akşam listelerini düzenle, birden fazla günü içe aktar.",
-      "Yurt menüleri cihazında saklanır ve çevrimdışı açılır."
+      "Yerel kayıt yoksa il geneli kahvaltı ve akşam menüsünü etiketli gör.",
+      "Kahvaltı ve akşam listelerini tarihe göre düzenle, toplu içe aktar.",
+      "Yerel menüler ve il menüsü önbelleği cihazında çevrimdışı saklanır."
     ],
     "source": "https://github.com/CyanHun/alms-ders-yardimi/tree/main/moduller/kyk-yemek",
     "previews": [
       "kyk-yemek.png"
     ],
-    "fingerprint": "22ac56ea182fb4984287042804e0ed1716ebba2a0a6c0eb979fef712aa4b1722"
+    "fingerprint": "f5e400efecb4cb9c1c5eba3e443be313e62fc20c691ca2f43fe9812c100d80a0"
   },
   "gsb-pulse": {
     "version": "1.2.1",
@@ -132,25 +132,27 @@
     "fingerprint": "41a44e350bbd0779fd8d798da19ad1fde6f55cd3154204e30b71ca9a720173e7"
   },
   "cyan-pdf": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "author": "CyanHun",
     "title": "Cyan PDF",
     "license": "MIT",
-    "description": "PDF birleştir, sayfaları ayır, sıkıştır ve fotoğrafları PDF’ye dönüştür.",
+    "description": "PDF birleştir, sayfaları ayır, sıkıştır; fotoğrafları ve Word, PowerPoint, Excel dosyalarını PDF’ye dönüştür.",
     "permissions": [
-      "Seçtiğin PDF ve görselleri bilgisayarında işler",
+      "Seçtiğin PDF, görsel ve Office (.docx, .pptx, .xlsx) dosyalarını bilgisayarında işler",
+      "Office dosyalarını bu bilgisayarda yüklü Microsoft Office ile gizli bir PowerShell işlemi üzerinden dönüştürür; makrolar ve dış bağlantılar çalıştırılmaz, açık Office belgelerine dokunulmaz",
+      "Dönüştürme sırasında geçici bir klasör kullanır ve işlem bitince siler",
       "Yeni belgeleri İndirilenler içindeki Cyan PDF klasörüne kaydeder"
     ],
     "accent": "#fb7185",
     "features": [
-      "PDF dosyalarını sırala, birleştir veya belirli sayfaları çıkar.",
-      "Kayıpsız sıkıştırmayı dene veya JPG ve PNG dosyalarını PDF yap.",
-      "Cyan 0.8.12 ve üstü gerekir. Toplam 20 MB ve 500 sayfa sınırı vardır."
+      "PDF dosyalarını sırala, birleştir, belirli sayfaları çıkar veya kayıpsız sıkıştır.",
+      "JPG, PNG görselleri ile Word, PowerPoint ve Excel (.docx, .pptx, .xlsx) dosyalarını PDF yap.",
+      "Office dönüştürme yüklü Microsoft Office ile yerel çalışır; makrolar çalıştırılmaz."
     ],
     "source": "https://github.com/CyanHun/alms-ders-yardimi/tree/main/moduller/cyan-pdf",
     "previews": [
       "cyan-pdf.png"
     ],
-    "fingerprint": "e6ce4e825f008c64cb5a091fc213f28efcf6ebc9228af5c2947eeb09b8fb2720"
+    "fingerprint": "eb8c3baa3abe4dbdaf225682a616b3d565e6fc2b2f7a2b0ef9663f64781e69b9"
   }
 }

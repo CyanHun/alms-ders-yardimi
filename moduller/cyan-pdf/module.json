@@ -1,5 +1,5 @@
 {
-  "id":"cyan-pdf","title":"Cyan PDF","version":"1.0.0","author":"CyanHun","license":"MIT","icon":"icon.svg","accent":"#fb7185",
-  "description":"PDF birleştir, sayfaları ayır, sıkıştır ve fotoğrafları PDF’ye dönüştür.",
-  "permissions":["Seçtiğin PDF ve görselleri bilgisayarında işler","Yeni belgeleri İndirilenler içindeki Cyan PDF klasörüne kaydeder"]
+  "id":"cyan-pdf","title":"Cyan PDF","version":"1.1.0","author":"CyanHun","license":"MIT","icon":"icon.svg","accent":"#fb7185",
+  "description":"PDF birleştir, sayfaları ayır, sıkıştır; fotoğrafları ve Word, PowerPoint, Excel dosyalarını PDF’ye dönüştür.",
+  "permissions":["Seçtiğin PDF, görsel ve Office (.docx, .pptx, .xlsx) dosyalarını bilgisayarında işler","Office dosyalarını bu bilgisayarda yüklü Microsoft Office ile gizli bir PowerShell işlemi üzerinden dönüştürür; makrolar ve dış bağlantılar çalıştırılmaz, açık Office belgelerine dokunulmaz","Dönüştürme sırasında geçici bir klasör kullanır ve işlem bitince siler","Yeni belgeleri İndirilenler içindeki Cyan PDF klasörüne kaydeder"]
 }

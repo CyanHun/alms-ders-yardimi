@@ -54,7 +54,7 @@
   <nav class="side">
     <div class="brand"><svg class="logo"><use href="#i-logo"/></svg><div><b>Cyan</b><span>Ders Yardımcısı</span></div></div>
     <div class="nav-group nav-heading">Kısayollar<button class="nav-reset" id="nav-reset" title="Menü sırasını sıfırla" aria-label="Menü sırasını sıfırla">↺</button></div>
-    <div id="nav-scroll" aria-label="Sürüklenebilir kısayollar">
+    <div id="nav-scroll" aria-label="Sürüklenebilir kısayollar · kategori için sağ tıkla">
     <a href="#ozet" data-view="ozet" class="nav"><svg class="ic"><use href="#i-ozet"/></svg>Özet</a>
     <a href="#bolmeler" data-view="bolmeler" class="nav"><svg class="ic"><use href="#i-bolme"/></svg>Bölmeler <span class="pill" id="nav-slots"></span></a>
     <a href="#dersler" data-view="dersler" class="nav"><svg class="ic"><use href="#i-ders"/></svg>Dersler <span class="pill" id="nav-todo"></span></a>
@@ -306,6 +306,15 @@
   <p id="confirm-text"></p>
   <div class="actions"><button value="no" class="btn">Vazgeç</button><button value="yes" class="btn danger" id="confirm-yes">Kapat</button></div>
 </form></dialog>
+
+<dialog id="cat-dialog"><form method="dialog" class="dlg" id="cat-form">
+  <h2 id="cat-title">Kategori ekle</h2>
+  <label for="cat-name">Kategori adı</label>
+  <input id="cat-name" maxlength="40" autocomplete="off" spellcheck="false">
+  <div class="err" id="cat-err" hidden></div>
+  <div class="actions"><button type="button" class="btn" id="cat-no">Vazgeç</button><button value="yes" class="btn primary" id="cat-yes">Kaydet</button></div>
+</form></dialog>
+<div id="nav-menu" class="ctx-menu" role="menu" aria-label="Kısayol menüsü" hidden></div>
 
 <dialog id="shot-dialog"><form method="dialog"><button class="btn" autofocus>Kapat</button></form><img id="shot-image" alt="Modül ekran görüntüsü"></dialog>
 <dialog id="mod-dialog"><form method="dialog" class="dlg">

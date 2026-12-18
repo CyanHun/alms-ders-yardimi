@@ -39,7 +39,7 @@ from .updater import CHECK_EVERY_S, Updater, newer, TAG_RE
 
 log = logging.getLogger("almscore.app")
 UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
-APP_VERSION = "0.8.12"
+APP_VERSION = "0.8.13"
 # Guncellemeden once acik bolmeler, ALMS'nin sayim blogunu tamamladiginda (kaybolacak sure bu kadar sn'den az) kapatilir
 DRAIN_MAX_UNSAVED_S = 30
 
@@ -119,6 +119,10 @@ class AppServer:
         self.updater = Updater(APP_VERSION, storage.folder,
                                lambda: {"updateMode": self.update_mode, "updateUrl": self.update_url})
         self.nav_order = st.get("navOrder", [])
+        try:
+            self.nav_groups = self._check_nav_groups(st.get("navGroups") or [])
+        except ValueError:
+            self.nav_groups = []
         self.restart_requested = False
         self.request_quit = None  # app.py ayarlar: uygulamayi kapatir (guncelleme kurulurken)
         self.draining = False     # guncelleme icin bolmeler bosaltiliyor
@@ -350,8 +354,49 @@ class AppServer:
         await self.engine.scan()
         return web.json_response({"ok": True})
 
+    NAV_VIEW_RE = re.compile(r"ozet|bolmeler|dersler|materyaller|moduller|m-[a-z0-9-]{2,40}")
+    NAV_GROUP_ID_RE = re.compile(r"g-[a-z0-9]{4,24}")
+
+    @classmethod
+    def _check_nav_groups(cls, raw: Any) -> List[Dict[str, Any]]:
+        """Kisayol kategorilerini dogrular; her kisayol en fazla bir kategoride olabilir."""
+        if not isinstance(raw, list) or len(raw) > 30:
+            raise ValueError("Kategori listesi geçersiz.")
+        out: List[Dict[str, Any]] = []
+        ids, names, used = set(), set(), set()
+        for g in raw:
+            if not isinstance(g, dict):
+                raise ValueError("Kategori listesi geçersiz.")
+            gid, name, items = g.get("id"), g.get("name"), g.get("items", [])
+            collapsed = g.get("collapsed", False)
+            if not isinstance(gid, str) or not cls.NAV_GROUP_ID_RE.fullmatch(gid) or gid in ids:
+                raise ValueError("Kategori kimliği geçersiz.")
+            if not isinstance(name, str):
+                raise ValueError("Kategori adı geçersiz.")
+            # str.split C1 (orn. U+0085) ve U+001C-001F'yi bosluk sayip siler; birlestirmeden once reddet.
+            if any((ord(c) < 32 or 127 <= ord(c) < 160) and c not in " \t\n\r\v\f" for c in name):
+                raise ValueError("Kategori adı 1-40 karakter olmalı.")
+            name = " ".join(name.split())
+            if not 1 <= len(name) <= 40:
+                raise ValueError("Kategori adı 1-40 karakter olmalı.")
+            if name.casefold() in names:
+                raise ValueError("Aynı adla iki kategori olamaz.")
+            if not isinstance(collapsed, bool):
+                raise ValueError("Kategori durumu geçersiz.")
+            if not isinstance(items, list) or len(items) > 500 or not all(
+                    isinstance(x, str) and cls.NAV_VIEW_RE.fullmatch(x) for x in items):
+                raise ValueError("Kategori kısayolları geçersiz.")
+            items = list(dict.fromkeys(items))
+            if used.intersection(items):
+                raise ValueError("Bir kısayol birden fazla kategoride olamaz.")
+            used.update(items)
+            ids.add(gid)
+            names.add(name.casefold())
+            out.append({"id": gid, "name": name, "collapsed": collapsed, "items": items})
+        return out
+
     def _extra_settings(self) -> Dict[str, Any]:
-        return {"navOrder": self.nav_order, "notifications": self.notifications, "smartRam": self.smart_ram,
+        return {"navOrder": self.nav_order, "navGroups": self.nav_groups, "notifications": self.notifications, "smartRam": self.smart_ram,
                 "ramLimit": self.engine.ram_limit, "startLogin": self.start_login, "canStart": self.can_start,
                 "modePending": getattr(self.engine.player, "window_mode_stale", lambda: False)(),
                 "closeToTray": self.close_to_tray, "showWindows": self.show_windows, "downloadDir": self.download_dir, "splitWeeks": self.split_weeks,
@@ -400,7 +445,13 @@ class AppServer:
                 for x in order
             ):
                 raise ValueError("Menü sırası geçersiz.")
-            self.nav_order = list(dict.fromkeys(order))
+            new_order = list(dict.fromkeys(order))
+        else:
+            new_order = None
+        if "navGroups" in body:
+            self.nav_groups = self._check_nav_groups(body.pop("navGroups"))
+        if new_order is not None:
+            self.nav_order = new_order
         if "startLogin" in body:
             requested = body.pop("startLogin") is True
             if requested and not self.can_start:
@@ -427,7 +478,7 @@ class AppServer:
                     await player.shutdown()  # sonraki derste yeni ayarla acilir
         settings = await self.engine.update_settings(body)
         extra = self._extra_settings()
-        keep = {k: extra[k] for k in ("navOrder", "smartRam", "notifications", "closeToTray", "showWindows", "downloadDir", "splitWeeks", "includeAssignments",
+        keep = {k: extra[k] for k in ("navOrder", "navGroups", "smartRam", "notifications", "closeToTray", "showWindows", "downloadDir", "splitWeeks", "includeAssignments",
                                       "updateMode", "updateUrl", "theme")}
         keep["disabledModules"] = sorted(self.disabled_modules)
         all_settings = {**self.storage.load_settings(), **keep}

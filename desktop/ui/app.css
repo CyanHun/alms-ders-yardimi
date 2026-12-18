@@ -389,6 +389,24 @@ button.mrow { font: inherit; color: inherit; text-align: left; background: none;
 #nav-scroll .nav:hover::after,#nav-scroll .nav.sorting::after { opacity:1 }
 #nav-scroll .nav.sorting { background:var(--surface-solid); box-shadow:0 4px 18px #0005; outline:1px solid var(--accent); z-index:3; pointer-events:none; transition:none; }
 .nav-title { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.nav-cat { margin:6px 0 2px }
+.nav-cat-head { display:flex; align-items:center; gap:7px; width:100%; border:0; background:transparent; color:var(--faint); font:inherit; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.12em; padding:7px 12px 5px; border-radius:9px; cursor:pointer; text-align:left; user-select:none; }
+.nav-cat-head::before { content:"▾"; font-size:11px; transition:transform .15s; }
+.nav-cat.closed .nav-cat-head::before { transform:rotate(-90deg); }
+.nav-cat-head:hover,.nav-cat-head:focus-visible { color:var(--text); background:var(--surface-2); }
+.nav-cat.closed:has(.nav.on) .nav-cat-head { color:var(--accent); }
+.nav-cat-name { min-width:0; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nav-cat-count { font-weight:600; letter-spacing:0; opacity:.75; }
+.nav-cat-body { padding-left:8px; border-left:1px solid var(--line); margin-left:12px; }
+.nav-cat-body[hidden] { display:none }
+.ctx-menu { position:fixed; z-index:1000; min-width:190px; max-width:300px; padding:5px; background:var(--surface-solid); border:1px solid var(--line-strong); border-radius:11px; box-shadow:var(--shadow); }
+.ctx-menu button { display:block; width:100%; border:0; background:transparent; color:var(--text); font:inherit; font-size:13px; text-align:left; padding:7px 10px; border-radius:7px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ctx-menu button:hover,.ctx-menu button:focus-visible { background:var(--accent-soft); outline:none; }
+.ctx-menu button.danger { color:var(--bad, #f87171); }
+.ctx-sep { height:1px; background:var(--line); margin:4px 2px; }
+#cat-dialog { width:min(420px,92vw); }
+#cat-dialog input { width:100%; margin-top:6px; }
+#cat-dialog .err { margin-top:8px; }
 .nav .nlogo { pointer-events:none }
 .nav-bottom { flex-direction:column; border-top:1px solid var(--line); padding-top:10px }
 .cat-card { grid-template-columns:minmax(0,1fr) auto; }

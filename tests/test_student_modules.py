@@ -1,5 +1,6 @@
 import asyncio
 import io
+import json
 import time
 import zipfile
 from pathlib import Path
@@ -132,15 +133,140 @@ def test_student_modules(tmp_path, monkeypatch):
         weak["signal"] = 60
         assert radar.automatic(data) is None
         assert not radar.valid(tmp_path/"missing.exe")
-        assert module.source("İzmir") == "https://kykyemek.org/izmir/"
-        with pytest.raises(ValueError):
-            module.source("../bad")
+        assert module.source("İzmir", "2026-12-17", "morning") == \
+            "https://www.kykyurtmenu.com/izmir/kahvalti?date=2026-12-17"
+        assert module.source("Kahramanmaraş", "2026-12-17", "evening") == \
+            "https://www.kykyurtmenu.com/kahramanmaras/aksam?date=2026-12-17"
+        for bad in (("../bad", "2026-12-17", "morning"), ("Ankara", "2026-13-01", "morning"),
+                    ("Ankara", "2026-12-17", "noon")):
+            with pytest.raises(ValueError):
+                module.source(*bad)
 
-        async def fixture(city):
-            return module.parse_menu('<div data-date="2026-12-17"><div class="day__meal">Kahvaltı<ul><li>Süt</li></ul></div></div>')
-        monkeypatch.setattr(module, "download", fixture)
-        menu = await call("kyk-yemek/menu", {"city": "Ankara"})
-        assert menu["days"] == {"2026-12-17": {"morning": ["Süt"]}}
+        def page(title, *blocks):
+            scripts = "".join('<script type="application/ld+json">'
+                              + (b if isinstance(b, str) else json.dumps(b, ensure_ascii=False))
+                              + "</script>" for b in blocks)
+            return f"<html><head><title>{title}</title>{scripts}</head><body></body></html>"
+
+        morning_ld = {"@context": "https://schema.org", "@type": "ItemList", "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Peynir"},
+            {"@type": "ListItem", "position": 2, "name": "Zeytin"}]}
+        evening_ld = [
+            {"@context": "https://schema.org", "@type": "ItemList", "itemListElement": [
+                {"@type": "ListItem", "position": 2, "name": "Tavuk Sote"},
+                {"@type": "ListItem", "position": 1, "item": {"@type": "MenuItem", "name": "Mercimek Çorbası"}},
+                {"@type": "ListItem", "position": 3, "name": "Ayran"}]},
+            {"@type": "Menu", "hasMenuSection": [{"@type": "MenuSection", "hasMenuItem": [
+                {"@type": "MenuItem", "name": "Mercimek Çorbası"},
+                {"@type": "MenuItem", "name": "Ezogelin Çorbası"},
+                {"@type": "MenuItem", "name": "Tavuk Sote"},
+                {"@type": "MenuItem", "name": "Nohutlu Pilav &amp; Salata"}]}]}]
+        evening = ["Mercimek Çorbası / Ezogelin Çorbası", "Tavuk Sote / Nohutlu Pilav & Salata", "Ayran"]
+        assert module.parse_meal(page("x", "{bozuk json", evening_ld)) == evening
+        assert module.parse_meal(page("x", morning_ld)) == ["Peynir", "Zeytin"]
+        assert module.parse_meal(page("x")) == []
+
+        good_title = "Ankara KYK Kahvaltı Menüsü - 17 Aralık 2026"
+        module.verify_page(page(good_title), "Ankara", "2026-12-17", "morning")
+        for title, city, date, meal in (
+                (good_title, "Ankara", "2026-12-18", "morning"),
+                (good_title, "Ankara", "2026-12-07", "morning"),
+                (good_title, "İzmir", "2026-12-17", "morning"),
+                (good_title, "Ankara", "2026-12-17", "evening")):
+            with pytest.raises(ValueError):
+                module.verify_page(page(title), city, date, meal)
+        with pytest.raises(ValueError):
+            module.verify_page("<html>Başlıksız</html>", "Ankara", "2026-12-17", "morning")
+
+        def src(date, meal):
+            return module.source("Ankara", date, meal)
+        pages = {
+            src("2026-12-17", "morning"): page(good_title, morning_ld),
+            src("2026-12-17", "evening"): page("Ankara KYK Akşam Yemeği Menüsü - 17 Aralık 2026",
+                                               "{bozuk", evening_ld),
+            src("2026-12-18", "morning"): page(good_title, morning_ld),  # farklı tarih
+            src("2026-12-18", "evening"): page("İzmir KYK Akşam Yemeği Menüsü - 18 Aralık 2026",
+                                               evening_ld),  # farklı il
+        }
+
+        class FakeContent:
+            def __init__(self, raw):
+                self.raw = raw
+
+            async def read(self, n):
+                return self.raw[:n]
+
+        class FakeGet:
+            def __init__(self, status, text):
+                self.status, self.charset = status, "utf-8"
+                self.content = FakeContent(text.encode("utf-8"))
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *exc):
+                return False
+
+        class FakeSession:
+            def get(self, url, allow_redirects=True):
+                assert allow_redirects is False
+                return FakeGet(200, pages[url]) if url in pages else FakeGet(404, "")
+
+        downloads = []
+
+        async def fake_download(city, date):
+            downloads.append((city, date))
+            session = FakeSession()
+            results = await asyncio.gather(*(module.fetch_meal(session, city, date, m) for m in module.MEALS))
+            return dict(zip(module.MEALS, results))
+
+        wrong = await module.fetch_meal(FakeSession(), "Ankara", "2026-12-18", "morning")
+        assert wrong["items"] is None and wrong["error"] and "tarih" in wrong["note"]
+        wrong = await module.fetch_meal(FakeSession(), "Ankara", "2026-12-18", "evening")
+        assert wrong["items"] is None and wrong["error"] and " il " in wrong["note"]
+        missing = await module.fetch_meal(FakeSession(), "Ankara", "2026-12-19", "morning")
+        assert missing["items"] is None and not missing["error"]
+
+        ctx = get("kyk-yemek").ctx
+        data = ctx.load_settings()
+        data["cache"] = {"Ankara": {"2026-12-17": {"morning": ["Eski Kaynak"]}}}  # eski kykyemek.org önbelleği
+        data["cityCache"] = {
+            "Ankara|2026-12-17": dict(time=int(time.time()) - module.CACHE_TTL - 60,
+                                      meals=dict(morning=["Eski Menü"], evening=["Eski Akşam"]), notes={}),
+            "Ankara|2026-12-19": dict(meals=dict(morning=["Zamansız"])),  # bozuk: time yok
+        }
+        ctx.save_settings(data)
+        monkeypatch.setattr(module, "download", fake_download)
+
+        menu = await call("kyk-yemek/menu", {"city": "Ankara", "date": "2026-12-17"})
+        assert downloads == [("Ankara", "2026-12-17")]
+        assert menu["meals"] == {"morning": ["Peynir", "Zeytin"], "evening": evening}
+        assert menu["warning"] == "" and menu["date"] == "2026-12-17"
+        assert menu["sources"]["evening"] == src("2026-12-17", "evening")
+        stored = ctx.load_settings()
+        assert "cache" not in stored
+        assert stored["cityCache"]["Ankara|2026-12-17"]["meals"]["morning"] == ["Peynir", "Zeytin"]
+        assert time.time() - stored["cityCache"]["Ankara|2026-12-17"]["time"] < 60
+        again = await call("kyk-yemek/menu", {"city": "Ankara", "date": "2026-12-17"})
+        assert len(downloads) == 1 and again["meals"] == menu["meals"]
+
+        rejected = await call("kyk-yemek/menu", {"city": "Ankara", "date": "2026-12-18"})
+        assert downloads[-1] == ("Ankara", "2026-12-18")
+        assert rejected["meals"] == {} and rejected["time"] is None
+        assert "tarih" in rejected["warning"] and " il " in rejected["warning"]
+        assert "Ankara|2026-12-18" not in ctx.load_settings()["cityCache"]
+
+        broken = await call("kyk-yemek/menu", {"city": "Ankara", "date": "2026-12-19"})
+        assert downloads[-1] == ("Ankara", "2026-12-19")
+        assert broken["meals"] == {} and set(broken["notes"]) == set(module.MEALS)
+        assert "Zamansız" not in json.dumps(broken, ensure_ascii=False)
+
+        # Seçimi yalnızca /select değiştirir; geç gelen eski tarihli başka il /menu çağrısı değiştirmez.
+        await call("kyk-yemek/select", {"city": "Ankara"})
+        assert (await call("kyk-yemek/cities"))["selected"] == "Ankara"
+        stale = await call("kyk-yemek/menu", {"city": "İzmir", "date": "2026-12-01"})
+        assert downloads[-1] == ("İzmir", "2026-12-01") and stale["city"] == "İzmir"
+        assert ctx.load_settings()["city"] == "Ankara"
         assert (await call("kyk-yemek/cities"))["selected"] == "Ankara"
 
     asyncio.run(_with_server(tmp_path, check))

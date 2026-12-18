@@ -68,9 +68,20 @@ const almsChip = (l) => {
 let S = null;
 let view = "ozet";
 
+// Kisayol duzeni: yerel degisiklik numarasi (navRev) ve sunucunun onayladigi son numara (navAck).
+// Kaydetme surerken ya da istek baslarken bekleyen kayit varsa gelen durum eski olabilir; yerel duzen korunur.
+let navRev = 0, navAck = 0, navLocal = null, navSending = false;
+const navClone = (o) => JSON.parse(JSON.stringify(o));
+
 async function load() {
+  const rev = navRev, clean = navAck === navRev;
   try {
-    S = await api("/api/state");
+    const st = await api("/api/state");
+    if (navLocal && st?.settings && (!clean || rev !== navRev)) {
+      st.settings.navOrder = navClone(navLocal.navOrder);
+      st.settings.navGroups = navClone(navLocal.navGroups);
+    }
+    S = st;
     render();
   } catch (e) {
     if (String(e.message).includes("yetkisiz")) document.body.innerHTML = "<p style='padding:30px'>Oturum anahtarı geçersiz. Uygulamayı yeniden açın.</p>";
@@ -201,9 +212,11 @@ const ini = (n) => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map
 const rail = $("#nav-scroll");
 const coreLinks = Array.from(rail.children);
 let moving = null, suppressNav = false;
+const groupsOf = () => Array.isArray(S?.settings?.navGroups) ? S.settings.navGroups : [];
+const catSel = (id) => `.nav-cat[data-group="${CSS.escape(id)}"]`;
 function renderModulesNav() {
-  const mods = (S.modules || []).filter(m=>m.sidebar!==false), order = S.settings.navOrder || [];
-  const key = JSON.stringify([mods,order]);
+  const mods = (S.modules || []).filter(m=>m.sidebar!==false), order = S.settings.navOrder || [], groups = groupsOf();
+  const key = JSON.stringify([mods,order,groups]);
   if (key === modsKey || moving) return;
   modsKey = key;
   const links = [...coreLinks];
@@ -219,21 +232,202 @@ function renderModulesNav() {
   const rank = el => order.includes(el.dataset.view) ? order.indexOf(el.dataset.view) : order.length;
   for (const a of links) {
     a.draggable = false;
-    a.title = a.textContent.trim() + " · Sıralamak için basılı tut veya Alt + ↑ / ↓ kullan";
+    a.title = a.textContent.trim() + " · Sıralamak için basılı tut veya Alt + ↑ / ↓ kullan · Kategori için sağ tıkla";
+  }
+  const sorted = links.sort((a,b) => rank(a)-rank(b));
+  const owner = new Map();
+  for (const g of groups) for (const v of g.items || []) if (!owner.has(v)) owner.set(v, g.id);
+  const kids = sorted.filter(a => !owner.has(a.dataset.view));
+  for (const g of groups) {
+    const sec = document.createElement("div");
+    sec.className = "nav-cat" + (g.collapsed ? " closed" : "");
+    sec.dataset.group = g.id;
+    const head = document.createElement("button");
+    head.type = "button";
+    head.className = "nav-cat-head";
+    head.setAttribute("aria-expanded", String(!g.collapsed));
+    head.title = g.name + " · Aç/kapat için tıkla, düzenlemek için sağ tıkla";
+    const name = document.createElement("span"); name.className = "nav-cat-name"; name.textContent = g.name;
+    const cnt = document.createElement("span"); cnt.className = "nav-cat-count";
+    const body = document.createElement("div");
+    body.className = "nav-cat-body";
+    body.hidden = !!g.collapsed;
+    // Kategori ici sira kaydedilen g.items sirasini izler
+    const gi = g.items || [];
+    body.append(...sorted.filter(a => owner.get(a.dataset.view) === g.id)
+      .sort((a, b) => gi.indexOf(a.dataset.view) - gi.indexOf(b.dataset.view)));
+    cnt.textContent = body.children.length;
+    head.append(name, cnt);
+    sec.append(head, body);
+    kids.push(sec);
   }
   const pos = rail.scrollTop;
-  rail.replaceChildren(...links.sort((a,b) => rank(a)-rank(b)));
+  rail.replaceChildren(...kids);
   rail.scrollTop = pos;
 }
-async function saveNav(reset=false) {
-  const navOrder = reset ? [] : Array.from(rail.children, el=>el.dataset.view);
-  S.settings.navOrder = navOrder;
-  modsKey = "";
-  try {
-    await api("/api/settings","POST",{navOrder});
-    if (reset) renderModulesNav();
-  } catch(e) { toast("Sıra kaydedilemedi: "+e.message); await load(); }
+function navState() {
+  const navOrder = Array.from(rail.querySelectorAll(".nav"), el=>el.dataset.view);
+  const shown = new Set(navOrder);
+  const navGroups = groupsOf().map(g => {
+    const body = rail.querySelector(catSel(g.id) + " > .nav-cat-body");
+    const items = body ? Array.from(body.querySelectorAll(".nav"), el=>el.dataset.view) : [];
+    // Gizli/kapali modullerin atamasi kaybolmasin
+    return {...g, items: [...items, ...(g.items || []).filter(v => !shown.has(v))]};
+  });
+  return {navOrder, navGroups};
 }
+// Kayitlar sirayla gider; her seferinde en guncel yerel duzen gonderilir, eski istek yeniyi ezemez.
+function pushNav(st) {
+  navLocal = navClone(st);
+  navRev++;
+  if (!navSending) flushNav();
+}
+async function flushNav() {
+  navSending = true;
+  try {
+    while (navAck < navRev) {
+      const rev = navRev, body = navClone(navLocal);
+      try { await api("/api/settings", "POST", body); navAck = rev; }
+      catch (e) {
+        navAck = navRev; navLocal = null;
+        toast("Kısayol düzeni kaydedilemedi: " + e.message);
+        navSending = false; modsKey = ""; await load(); return;
+      }
+    }
+  } finally { navSending = false; }
+}
+function saveNav(reset=false) {
+  const st = navState();
+  // Sifirla: kisayol sirasi varsayilana doner, kategoriler ve icerikleri korunur
+  if (reset) st.navOrder = [];
+  S.settings.navOrder = st.navOrder;
+  S.settings.navGroups = st.navGroups;
+  modsKey = "";
+  if (reset) {
+    renderModulesNav();
+    rail.querySelectorAll(".nav").forEach(a => a.classList.toggle("on", a.dataset.view === view));
+  } else rail.querySelectorAll(".nav-cat").forEach(s => s.querySelector(".nav-cat-count").textContent = s.querySelector(".nav-cat-body").children.length);
+  pushNav(st);
+}
+function saveGroups(mutate, focusId=null) {
+  const st = navState();
+  const groups = st.navGroups.map(g => ({...g, items: [...g.items]}));
+  mutate(groups);
+  S.settings.navOrder = st.navOrder;
+  S.settings.navGroups = groups;
+  modsKey = "";
+  renderModulesNav();
+  rail.querySelectorAll(".nav").forEach(a => a.classList.toggle("on", a.dataset.view === view));
+  if (focusId) rail.querySelector(catSel(focusId) + " > .nav-cat-head")?.focus();
+  pushNav({navOrder: st.navOrder, navGroups: groups});
+}
+const cleanName = (v) => String(v || "").replace(/\s+/g, " ").trim();
+function nameBox(title, value="", exceptId=null) {
+  return new Promise((res) => {
+    const d = $("#cat-dialog"), inp = $("#cat-name"), err = $("#cat-err");
+    $("#cat-title").textContent = title;
+    inp.value = value; err.hidden = true; d.returnValue = "";
+    $("#cat-no").onclick = () => d.close("no");
+    $("#cat-form").onsubmit = (e) => {
+      const n = cleanName(inp.value), low = n.toLocaleLowerCase("tr"), low2 = n.toLowerCase();
+      const msg = !n ? "Kategori adı boş olamaz." : n.length > 40 ? "Kategori adı en fazla 40 karakter olabilir."
+        : /[\u0000-\u001f\u007f-\u009f]/.test(n) ? "Kategori adı geçersiz karakter içeriyor."
+        : groupsOf().some(g => g.id !== exceptId && (g.name.toLocaleLowerCase("tr") === low || g.name.toLowerCase() === low2)) ? "Bu adla bir kategori zaten var." : "";
+      if (msg) { e.preventDefault(); err.textContent = msg; err.hidden = false; inp.focus(); }
+    };
+    d.onclose = () => res(d.returnValue === "yes" ? cleanName(inp.value) : null);
+    d.showModal(); inp.focus(); inp.select();
+  });
+}
+const newGroupId = () => "g-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+async function addGroup(view=null) {
+  if (groupsOf().length >= 30) { toast("En fazla 30 kategori oluşturulabilir."); return; }
+  const name = await nameBox(view ? "Yeni kategoriye taşı" : "Kategori ekle");
+  if (!name) return;
+  const id = newGroupId();
+  await saveGroups(gs => {
+    if (view) for (const g of gs) g.items = g.items.filter(v => v !== view);
+    gs.push({id, name, collapsed: false, items: view ? [view] : []});
+  }, id);
+}
+function assignView(view, gid) {
+  saveGroups(gs => {
+    for (const g of gs) g.items = g.items.filter(v => v !== view);
+    gs.find(g => g.id === gid)?.items.push(view);
+  });
+}
+async function renameGroup(gid) {
+  const g = groupsOf().find(x => x.id === gid);
+  if (!g) return;
+  const name = await nameBox("Kategoriyi yeniden adlandır", g.name, gid);
+  if (name && name !== g.name) await saveGroups(gs => { const x = gs.find(y => y.id === gid); if (x) x.name = name; }, gid);
+}
+async function deleteGroup(gid) {
+  const g = groupsOf().find(x => x.id === gid);
+  if (!g) return;
+  if (!await confirmBox(`“${g.name}” kategorisi silinsin mi? İçindeki kısayollar silinmez, kategorisiz listeye geri döner.`, "Sil")) return;
+  await saveGroups(gs => { const i = gs.findIndex(y => y.id === gid); if (i >= 0) gs.splice(i, 1); });
+}
+const navMenu = $("#nav-menu");
+function closeNavMenu() { if (!navMenu.hidden) { navMenu.hidden = true; navMenu.replaceChildren(); } }
+function openNavMenu(x, y, items) {
+  navMenu.replaceChildren(...items.map(it => {
+    if (it === "-") { const s = document.createElement("div"); s.className = "ctx-sep"; s.setAttribute("role", "separator"); return s; }
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("role", "menuitem"); b.textContent = it.label;
+    if (it.danger) b.classList.add("danger");
+    b.onclick = () => { closeNavMenu(); it.run(); };
+    return b;
+  }));
+  // Dar pencerede de tum secenekler erisilebilir kalsin: menu ekrana sigar, tasarsa kaydirilir
+  navMenu.style.maxHeight = Math.max(80, innerHeight - 8) + "px";
+  navMenu.style.maxWidth = Math.max(120, innerWidth - 8) + "px";
+  navMenu.style.overflowY = "auto";
+  navMenu.hidden = false;
+  const r = navMenu.getBoundingClientRect();
+  navMenu.style.left = Math.max(4, Math.min(x, innerWidth - r.width - 4)) + "px";
+  navMenu.style.top = Math.max(4, Math.min(y, innerHeight - r.height - 4)) + "px";
+  navMenu.querySelector("button")?.focus();
+}
+navMenu.addEventListener("keydown", e => {
+  const btns = [...navMenu.querySelectorAll("button")], i = btns.indexOf(document.activeElement);
+  if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); closeNavMenu(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    btns[(i + (e.key === "ArrowDown" ? 1 : -1) + btns.length) % btns.length]?.focus();
+  }
+});
+document.addEventListener("pointerdown", e => { if (!navMenu.contains(e.target)) closeNavMenu(); }, true);
+window.addEventListener("resize", closeNavMenu);
+window.addEventListener("blur", closeNavMenu);
+rail.addEventListener("scroll", closeNavMenu);
+rail.addEventListener("contextmenu", e => {
+  if (moving?.active) return;
+  e.preventDefault();
+  const link = e.target.closest(".nav"), head = e.target.closest(".nav-cat-head");
+  let x = e.clientX, y = e.clientY;
+  if (!x && !y) { const r = (link || head || rail).getBoundingClientRect(); x = r.left + 16; y = r.top + Math.min(r.height, 30); }
+  const add = {label: "Kategori ekle", run: () => addGroup()};
+  if (head) {
+    const gid = head.parentNode.dataset.group;
+    openNavMenu(x, y, [{label: "Yeniden adlandır", run: () => renameGroup(gid)},
+      {label: "Sil (kısayollar korunur)", danger: true, run: () => deleteGroup(gid)}, "-", add]);
+  } else if (link) {
+    const view = link.dataset.view, cur = link.closest(".nav-cat")?.dataset.group;
+    const items = groupsOf().filter(g => g.id !== cur).map(g => ({label: `“${g.name}” kategorisine taşı`, run: () => assignView(view, g.id)}));
+    items.push({label: "Yeni kategoriye taşı…", run: () => addGroup(view)});
+    if (cur) items.push("-", {label: "Kategoriden çıkar", run: () => assignView(view, null)});
+    // Ray doluyken bos alan kalmayabilir; kategori ekleme kisayol menusunden de erisilir
+    items.push("-", add);
+    openNavMenu(x, y, items);
+  } else openNavMenu(x, y, [add]);
+});
+rail.addEventListener("click", e => {
+  const head = e.target.closest(".nav-cat-head");
+  if (!head || suppressNav) return;
+  const gid = head.parentNode.dataset.group;
+  saveGroups(gs => { const g = gs.find(x => x.id === gid); if (g) g.collapsed = !g.collapsed; }, gid);
+});
 $("#nav-reset").onclick=()=>saveNav(true);
 rail.addEventListener("keydown",e=>{
   if(!e.altKey || !["ArrowUp","ArrowDown"].includes(e.key))return;
@@ -242,7 +436,7 @@ rail.addEventListener("keydown",e=>{
   e.preventDefault();
   const up=e.key==="ArrowUp";
   const neighbor=up?a.previousElementSibling:a.nextElementSibling;
-  if(!neighbor)return;
+  if(!neighbor||!neighbor.matches(".nav"))return;
   if(up)neighbor.before(a);else neighbor.after(a);
   a.focus();saveNav();
 });
@@ -264,7 +458,7 @@ rail.addEventListener("pointerdown",e=>{
       if(drag.y>box.bottom-28)rail.scrollTop+=7;
       const y=Math.min(box.bottom-1,Math.max(box.top+1,drag.y));
       const target=document.elementFromPoint(box.left+box.width/2,y)?.closest(".nav");
-      if(target && target!==el && target.parentNode===rail){
+      if(target && target!==el && rail.contains(target)){
         const r=target.getBoundingClientRect();
         if(y<r.top+r.height/2)target.before(el);else target.after(el);
       }
