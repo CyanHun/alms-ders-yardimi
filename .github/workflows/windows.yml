@@ -18,8 +18,8 @@ jobs:
         run: |
           $file = 'desktop/app_server.py'
           $src = Get-Content $file -Raw
-          if (!$src.Contains('APP_VERSION = "0.8.11"')) { throw 'Update release series' }
-          $src.Replace('APP_VERSION = "0.8.11"', 'APP_VERSION = "0.8.${{ github.run_number }}"') | Set-Content $file -Encoding utf8NoBOM
+          if (!$src.Contains('APP_VERSION = "0.8.12"')) { throw 'Update release series' }
+          $src.Replace('APP_VERSION = "0.8.12"', 'APP_VERSION = "0.8.${{ github.run_number }}"') | Set-Content $file -Encoding utf8NoBOM
       - run: python -m pytest tests -q
       - run: python packaging/build.py --cikti C:\cyan
       - name: Package modules and notes
@@ -29,7 +29,7 @@ jobs:
             if (Test-Path "$_/module.json") {
               $m = Get-Content "$_/module.json" -Raw | ConvertFrom-Json
               if ($m.id -ne $_.Name -or $m.version -ne $approved[$m.id].version) { throw 'Unreviewed module revision' }
-              python packaging/modul_paketle.py $_.FullName "C:/cyan/modul-$($m.id)-$($m.version).zip"
+              python -X utf8 packaging/modul_paketle.py $_.FullName "C:/cyan/modul-$($m.id)-$($m.version).zip"
               if ($LASTEXITCODE) { throw "Module build failed" }
             }
           }

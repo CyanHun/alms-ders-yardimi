@@ -24,12 +24,7 @@ def profile(mid, version, folder=None):
     return {**entry, "official": True, "iconUrl": f"/ui/catalog/{mid}.svg",
             "screens": ["/ui/catalog/" + name for name in entry["previews"]]}
 
-LISTINGS = {
-    "gsb-pulse": ("GSB Pulse", "KYK yurt Wi-Fi bağlantısı, kota geçmişi ve günlük kullanım raporu."),
-    "cyan-takvim": ("Cyan Takvim", "ALMS dersleri, sınavlar, ödevler ve 15 dakika önce hatırlatma."),
-    "notmatik": ("Notmatik", "Vize ve finalden geçme notunu, gereken puanı ve kredi ağırlıklı ortalamayı hesapla."),
-    "kyk-yemek": ("KYK Yemek", "İl seçerek kahvaltı ve akşam menülerini gör. Kayıtlı günlere çevrimdışı eriş."),
-}
+LISTINGS = {mid: (entry["title"], entry["description"]) for mid, entry in APPROVED.items()}
 
 API = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=50"
 PREFIX = f"https://github.com/{GITHUB_REPO}/releases/download/"

@@ -88,7 +88,7 @@ def setup(ctx):
             try:
                 result=await asyncio.to_thread(convert,mode,files,request.query.get("pages",""))
             except ImportError:
-                raise ValueError("Cyan 0.8.11 veya üstüne güncelle.")
+                raise ValueError("Cyan 0.8.12 veya üstüne güncelle.")
             except ValueError:
                 raise
             except Exception:

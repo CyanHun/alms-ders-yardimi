@@ -658,7 +658,7 @@ function showcase(m) {
     ${m.source?`<p class="muted small">Kaynak kodu · <span class="repo-address">${esc(m.source)}</span></p>`:""}`;
 }
 function storeDetail(c) {
-  return `<button class="btn sm" id="store-back">‹ Mağazaya dön</button>
+  return `
     <div class="md-head store-head"><div class="mtile big">${modIcon(c)}</div>
     <div><h2>${esc(c.title)}</h2><div class="sub">${esc(c.author)} · v${esc(c.version)} · ${esc(c.license)} <span class="chip ok">Resmî mağaza</span></div></div>
     ${storeAction(c)}</div>
@@ -672,33 +672,44 @@ function renderModules() {
   $("#restart").classList.toggle("primary", MD.list.some(m=>m.restartNeeded));
   $("#mod-count").textContent = MD.list.length || "";
   const q = $("#mod-q").value.trim().toLocaleLowerCase("tr");
-  let rows;
-  if (MD.tab === "kurulu") {
-    const list = MD.list.filter((m) => !q || (m.title + m.description + m.author).toLocaleLowerCase("tr").includes(q));
-    rows = list.map((m) => `<button class="mrow ${m.id === MD.sel ? "on" : ""} ${m.enabled ? "" : "off"}" data-modsel="${esc(m.id)}">
-      <div class="mtile">${modIcon(m)}</div><div><b>${esc(m.title)}</b><small>${esc(m.description || m.author || "Açıklama yok")}</small></div>
-      <span class="chip">v${esc(m.version)}</span></button>`).join("") ||
-      (MD.list.length ? '<span class="muted">Aramaya uyan modül yok.</span>' : '<span class="muted">Henüz modül kurulu değil. Sağ üstteki “Modül ekle” ile bir .zip paketi ekleyebilirsin.</span>');
-  } else {
-    rows = '<button class="btn" id="refresh-store">Mağazayı yenile</button><p class="fine">Mağazada incelenen sürümler yer alır. Kendi ZIP paketini sağ üstteki Modül ekle ile seçebilirsin.</p>';
+  const store = MD.tab === "kesfet";
+  const list = (store ? MD.catalog : MD.list).filter(item =>
+    [item.title,item.id,item.summary,item.description,item.author].join(" ").toLocaleLowerCase("tr").includes(q));
+  const key = store ? "detail" : "sel";
+  const m = list.find(item => item.id === MD[key]) || list[0];
+  if (m) MD[key] = m.id;
+  const refresh = $("#refresh-store");
+  refresh.hidden = !store;
+  const panel = $("#mod-rows");
+  const rows = list.map(item => {
+    const active = item === m;
+    const badge = store ? item.status : "v"+item.version;
+    return `<button class="mrow ${active?"on":""} ${!store&&!item.enabled?"off":""}"
+      aria-pressed="${active}" ${store?"data-detail":"data-modsel"}="${esc(item.id)}">
+      <div class="mtile">${modIcon(item)}</div>
+      <div><b>${esc(item.title)}</b><small>${esc(item.summary || item.description || item.author || "Açıklama yok")}</small></div>
+      <span class="chip">${esc(badge)}</span></button>`;
+  }).join("") || '<span class="muted">'+(q?"Aramaya uyan modül yok.":store?"Mağaza boş.":"Henüz modül kurulu değil.")+'</span>';
+  if (panel._rendered !== rows) {
+    const top = panel.scrollTop;
+    const focused = panel.contains(document.activeElement);
+    panel.innerHTML = rows;
+    panel._rendered = rows;
+    panel.scrollTop = top;
+    const current = panel.querySelector(".on");
+    if (focused) current?.focus({preventScroll:true});
+    if (current) {
+      const box = current.getBoundingClientRect(), area = panel.getBoundingClientRect();
+      if(box.top<area.top) panel.scrollTop += box.top-area.top;
+      else if(box.bottom>area.bottom) panel.scrollTop += box.bottom-area.bottom;
+    }
   }
-  if ($("#mod-rows").innerHTML !== rows) $("#mod-rows").innerHTML = rows;
-  if (MD.tab === "kesfet") {
-    const selected = MD.catalog.find(c=>c.id===MD.detail);
-    const found = MD.catalog.filter(c=>[c.title,c.id,c.summary,c.author].join(" ").toLocaleLowerCase("tr").includes(q));
-    const html = MD.message ? esc(MD.message) : selected ? storeDetail(selected) : found.map(c => `
-      <article class="cat-card">
-        <button class="cat-link" data-detail="${esc(c.id)}" aria-label="${esc(c.title)} ayrıntıları">
-          <span class="mtile">${modIcon(c)}</span>
-          <span class="cat-info"><strong>${esc(c.title)} <span class="chip">v${esc(c.version)}</span></strong>
-          <span>${esc(c.summary)}</span><small class="muted">${esc(c.author)} · ${Math.ceil(c.size/1024)} KB · Ayrıntılar ›</small></span>
-        </button>
-        ${storeAction(c)}
-      </article>`).join("") || "Uygun modül bulunamadı.";
+  if (store) {
+    const html = MD.message ? esc(MD.message) : m ? storeDetail(m) :
+      (q ? "Aramaya uyan modül yok." : "Mağazada henüz modül yok.");
     if ($("#mod-detail")._rendered !== html) { $("#mod-detail").innerHTML = html; $("#mod-detail")._rendered=html; }
     return;
   }
-  const m = MD.list.find((x) => x.id === MD.sel);
   const detail = m ? `<div class="md-head"><div class="mtile big" ${m.accent ? `style="--mc:${esc(m.accent)}"` : ""}>${modIcon(m)}</div>
       <div><h2>${esc(m.title)}</h2><div class="sub"><span>v${esc(m.version)}</span>${m.author ? `<span>${esc(m.author)}</span>` : ""}${modChips(m)}</div></div></div>
     <div class="md-acts">
@@ -880,9 +891,13 @@ document.addEventListener("click", async (ev) => {
         } catch (e) { notes.textContent = e.message; }
       }
     }
-    else if (t.dataset.detail || t.id==="store-back") {
-      MD.detail=t.dataset.detail||null;
-      renderModules();$("#mod-detail").scrollIntoView({block:"nearest"});return;
+    else if (t.dataset.detail || t.dataset.modsel) {
+      MD[t.dataset.detail ? "detail" : "sel"] = t.dataset.detail || t.dataset.modsel;
+      renderModules();
+      const pane = $("#mod-detail");
+      if (pane.getBoundingClientRect().top<0 || matchMedia("(max-width: 850px)").matches)
+        pane.scrollIntoView({block:"start"});
+      return;
     }
     else if (t.dataset.installed) {
       MD.tab="kurulu";MD.sel=t.dataset.installed;$("#mod-q").value="";await loadModules();return;
@@ -905,9 +920,9 @@ document.addEventListener("click", async (ev) => {
       await loadModules();
       toast("İzin kaldırıldı. Uygulamayı yeniden başlat.");
     }
-    else if (t.dataset.modtab === "kesfet" || t.id === "refresh-store") { MD.tab = "kesfet"; MD.detail=null; await refreshStore(); return; }
+    else if (t.dataset.modtab === "kesfet" || t.id === "refresh-store") { MD.tab = "kesfet"; await refreshStore(); return; }
     else if (t.dataset.modtab) { MD.tab = t.dataset.modtab; renderModules(); return; }
-    else if (t.dataset.modsel) { MD.sel = t.dataset.modsel; renderModules(); return; }
+
     else if (t.id === "restart") {
       if (!await confirmBox("Cyan yeniden başlatılsın mı? Açık dersler kapatılır ve devam eden indirmeler kesilebilir. Kaydedilmemiş form değişiklikleri kaybolur.", "Yeniden başlat", false)) return;
       t.disabled = true;

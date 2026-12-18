@@ -424,3 +424,17 @@ button.mrow { font: inherit; color: inherit; text-align: left; background: none;
   .side-foot {display:none}
   .side>.brand {padding-bottom:8px}
 }
+#refresh-store[hidden] { display:none }
+#mod-rows { display:grid; gap:4px; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+#mod-rows .mrow { grid-template-columns:44px minmax(0,1fr) auto; gap:9px; }
+#mod-rows .mrow.on { background:var(--accent-soft); border-color:var(--line-strong) }
+#mod-rows .mrow:hover { background:var(--surface-2) }
+#mod-rows .mrow.off { opacity:.7 }
+.mods-side { max-height:calc(100vh - 100px); grid-template-rows:auto auto auto minmax(0,1fr) }
+.mods-side:has(#refresh-store[hidden]) {grid-template-rows:auto auto minmax(0,1fr)}
+.md-head.store-head { margin-top:0; grid-template-columns:84px minmax(0,1fr) auto; }
+@media (min-width:851px) and (max-width:1000px) {
+  .mods {grid-template-columns: minmax(250px, 35%) minmax(0,1fr)}
+}
+@media (max-width:1130px) { .md-head.store-head {grid-template-columns:64px minmax(0,1fr)} .store-head .btn {grid-column:1/-1;margin-left:0;justify-self:start} }
+@media (max-width:850px) { .mods-side {position:static;max-height:420px} }

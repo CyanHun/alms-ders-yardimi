@@ -145,12 +145,12 @@
     "features": [
       "PDF dosyalarını sırala, birleştir veya belirli sayfaları çıkar.",
       "Kayıpsız sıkıştırmayı dene veya JPG ve PNG dosyalarını PDF yap.",
-      "Cyan 0.8.11 ve üstü gerekir. Toplam 20 MB ve 500 sayfa sınırı vardır."
+      "Cyan 0.8.12 ve üstü gerekir. Toplam 20 MB ve 500 sayfa sınırı vardır."
     ],
     "source": "https://github.com/CyanHun/alms-ders-yardimi/tree/main/moduller/cyan-pdf",
     "previews": [
       "cyan-pdf.png"
     ],
-    "fingerprint": "d2bab4231fa8c692181225291e216f7ab6588f2700980026ffb897faf7eed2f9"
+    "fingerprint": "e6ce4e825f008c64cb5a091fc213f28efcf6ebc9228af5c2947eeb09b8fb2720"
   }
 }
